@@ -1,0 +1,17 @@
+{
+  "name": "EduBridge Pakistan — Sindh Board Class 9 & 10",
+  "short_name": "EduBridge PK",
+  "description": "Learn Smarter. Achieve More. Complete Sindh Board Matric Class 9 & 10 learning platform for BISE Hyderabad and BSEK Karachi.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07111F",
+  "theme_color": "#07111F",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

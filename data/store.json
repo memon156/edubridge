@@ -1,0 +1,126 @@
+{
+  "users": [],
+  "subjects": [],
+  "chapters": [],
+  "textbooks": [
+    {
+      "id": "tb-aad10ca3",
+      "title": "Verification Test Textbook",
+      "titleUr": "Verification Test Textbook",
+      "subject": "biology",
+      "classLevel": "9",
+      "board": "Sindh Textbook Board",
+      "edition": "Uploaded PDF Book",
+      "language": "English",
+      "description": "PDF textbook uploaded directly to the EduBridge Book Library.",
+      "pdfUrl": "/api/textbooks/file/tb-a6a4cba5-Test_Class_9_Bio.pdf",
+      "fileName": "tb-a6a4cba5-Test_Class_9_Bio.pdf",
+      "chaptersList": [
+        "Ch 1: Intro"
+      ],
+      "definitions": [],
+      "exercisesCount": 0,
+      "availability": "uploaded-pdf",
+      "contentStatus": "published",
+      "updatedAt": "2026-12-12T18:04:43.352Z"
+    }
+  ],
+  "adminNotes": [],
+  "shortLongQuestions": [],
+  "adminDiagrams": [],
+  "notes": [],
+  "customPapers": [],
+  "quizzes": [],
+  "adminMcqs": [],
+  "dailyChallengeOverrides": {},
+  "gamificationConfig": {
+    "xpPerChapter": 25,
+    "xpPerQuizCorrect": 5,
+    "xpPerDailyCorrect": 10,
+    "weeklyXpGoalDefault": 250,
+    "achievementRules": [
+      {
+        "id": "first-quiz",
+        "title": "First Quiz Completed",
+        "description": "Complete your first Sindh Board MCQ practice test or Daily Challenge.",
+        "xpBonus": 30,
+        "icon": "award",
+        "enabled": true
+      },
+      {
+        "id": "biology-explorer",
+        "title": "Biology Explorer",
+        "description": "Finish at least 2 Biology chapters or quizzes.",
+        "xpBonus": 40,
+        "icon": "microscope",
+        "enabled": true
+      },
+      {
+        "id": "mathematics-master",
+        "title": "Mathematics Master",
+        "description": "Score 80% or higher on a Mathematics quiz or complete 2 Math chapters.",
+        "xpBonus": 50,
+        "icon": "calculator",
+        "enabled": true
+      },
+      {
+        "id": "science-champion",
+        "title": "Science Champion",
+        "description": "Attempt quizzes or chapters across Biology, Physics, and Chemistry.",
+        "xpBonus": 60,
+        "icon": "flask",
+        "enabled": true
+      },
+      {
+        "id": "five-chapters",
+        "title": "Five Chapters Completed",
+        "description": "Mark 5 chapters completed in Learning Paths.",
+        "xpBonus": 50,
+        "icon": "book",
+        "enabled": true
+      },
+      {
+        "id": "perfect-score",
+        "title": "Perfect Quiz Score",
+        "description": "Achieve 100% accuracy in any quiz or Daily Challenge.",
+        "xpBonus": 75,
+        "icon": "star",
+        "enabled": true
+      }
+    ]
+  },
+  "chapterResources": [],
+  "diagramNotes": [],
+  "quizResults": [],
+  "studyProgress": [],
+  "savedMaterials": [],
+  "aiConversations": [],
+  "aiUsage": {
+    "totalRequests": 8,
+    "lastRequestAt": "2026-12-12T17:44:06.019Z",
+    "bySubject": {
+      "biology": 3,
+      "general-knowledge": 2,
+      "chemistry": 2,
+      "physics": 1
+    }
+  },
+  "systemErrors": [
+    {
+      "id": "err-79dc9804",
+      "timestamp": "2026-12-11T17:58:35.206Z",
+      "route": "/api/ai/tutor",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 503,\\n    \\\"message\\\": \\\"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\\\",\\n    \\\"status\\\": \\\"UNAVAILABLE\\\"\\n  }\\n}\\n\",\"code\":503,\"status\":\"Service Unavailable\"}}",
+      "severity": "warn"
+    }
+  ],
+  "adminSettings": {
+    "platformAnnouncement": "",
+    "allowStudentUploads": true,
+    "maxAiRequestsPerMinute": 25,
+    "maintenanceNotice": "",
+    "updatedAt": "1970-01-01T00:00:00.000Z"
+  },
+  "adminHash": null,
+  "contactMessages": []
+}

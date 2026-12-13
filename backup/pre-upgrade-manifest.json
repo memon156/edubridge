@@ -1,0 +1,31 @@
+{
+  "snapshotTimestamp": "2026-12-09T08:30:00Z",
+  "phase": "pre-phase-1-baseline",
+  "appName": "EduBridge Pakistan",
+  "preservedModules": [
+    "DashboardPage",
+    "SubjectsPage",
+    "PapersPage",
+    "PracticeTestsPage",
+    "SolvedQaPage",
+    "DiagramStudioPage",
+    "PaperIntelligencePage",
+    "NotesLibraryPage",
+    "AiAssistantPage",
+    "StudyPlannerPage",
+    "FormulasPage",
+    "AboutPage",
+    "ProfileSettingsPage",
+    "AdminConsolePage"
+  ],
+  "preservedDatasets": [
+    "src/data/curriculum.ts",
+    "src/data/diagrams.ts",
+    "src/data/formulas.ts",
+    "src/data/intelligence.ts",
+    "src/data/offlineTutor.ts",
+    "src/data/pastPapers.ts",
+    "src/data/translations.ts"
+  ],
+  "notes": "Non-destructive manifest created prior to Phase 1 UI/UX redesign and route expansion."
+}

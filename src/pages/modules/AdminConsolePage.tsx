@@ -1,0 +1,2416 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  Atom,
+  Award,
+  BookOpen,
+  CheckCircle2,
+  ClipboardList,
+  FileText,
+  Layers,
+  Lock,
+  Plus,
+  Settings,
+  Shield,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { useEdu, type DiagramNoteItem, type GamificationConfigState } from '../../context/EduContext';
+import { useUploads } from '../../context/UploadContext';
+import type {
+  AdminStructuredNote,
+  BoardName,
+  ChapterInfo,
+  ChapterResourceItem,
+  ClassLevel,
+  ContentStatus,
+  MCQQuestion,
+  MediumLanguage,
+  PaperExamType,
+  PaperVerificationStatus,
+  PastPaper,
+  ScienceDiagram,
+  SolvedQuestion,
+  SubjectId,
+  SubjectMetaItem,
+  SystemErrorLog,
+  TextbookRecord,
+} from '../../types/edu';
+import { formatFileSizeMb, isValidPdfSelection } from '../../utils/uploadTextbookPdf';
+
+interface AdminOverview {
+  totalUsers: number;
+  customPaperCount: number;
+  contactMessageCount: number;
+  users: Array<{ id: string; email: string; name: string; classLevel: string; board: string; createdAt: string }>;
+  customPapers: PastPaper[];
+  contactMessages: Array<{ id: string; name: string; email: string; message: string; createdAt: string }>;
+  adminMcqs?: MCQQuestion[];
+  customSubjects?: SubjectMetaItem[];
+  customChapters?: ChapterInfo[];
+  textbooks?: TextbookRecord[];
+  adminNotes?: AdminStructuredNote[];
+  shortLongQuestions?: SolvedQuestion[];
+  adminDiagrams?: ScienceDiagram[];
+  dailyChallengeOverrides?: Record<string, { date: string; title?: string; questionIds: string[] }>;
+  gamificationConfig?: GamificationConfigState;
+  chapterResources?: ChapterResourceItem[];
+  diagramNotes?: DiagramNoteItem[];
+  aiUsage?: { totalRequests: number; lastRequestAt: string | null; bySubject: Record<string, number> };
+  systemErrors?: SystemErrorLog[];
+  studentActivity?: {
+    totalQuizResults: number;
+    totalSavedNotes: number;
+    activeLearners: number;
+    totalStudyMinutes: number;
+    totalConversations: number;
+  };
+  adminSettings?: {
+    platformAnnouncement: string;
+    allowStudentUploads: boolean;
+    maintenanceNotice: string;
+  };
+}
+
+type AdminTab =
+  | 'overview'
+  | 'curriculum'
+  | 'notes-qa'
+  | 'quizzes'
+  | 'resources'
+  | 'gamification'
+  | 'settings';
+
+const WORKFLOW_STATUSES: ContentStatus[] = ['draft', 'under-review', 'verified', 'published'];
+
+export const AdminConsolePage: React.FC = () => {
+  const {
+    t,
+    allSubjects,
+    allChapters,
+    allTextbooks,
+    allMcqs,
+    adminNotes,
+    allSolvedQa,
+    allPapers,
+    allDiagrams,
+    refreshDynamicContent,
+  } = useEdu();
+  const { uploads, lastCompletedUpload, startAdminTextbookUpload, startPaperUpload, cancelUpload } = useUploads();
+  const [configured, setConfigured] = useState<boolean | null>(null);
+  const [passcode, setPasscode] = useState('');
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [statusMsg, setStatusMsg] = useState('');
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+
+  // Curriculum: Subject, Chapter, Textbook
+  const [subjName, setSubjName] = useState('');
+  const [subjNameUr, setSubjNameUr] = useState('');
+  const [subjCode, setSubjCode] = useState('');
+  const [subjCat, setSubjCat] = useState<'science' | 'math-lang' | 'compulsory'>('science');
+  const [subjClasses, setSubjClasses] = useState<'both' | '9' | '10'>('both');
+
+  const [chapClass, setChapClass] = useState<ClassLevel>('9');
+  const [chapSubj, setChapSubj] = useState<SubjectId>('biology');
+  const [chapNum, setChapNum] = useState(1);
+  const [chapTitle, setChapTitle] = useState('');
+  const [chapTitleUr, setChapTitleUr] = useState('');
+  const [chapSummary, setChapSummary] = useState('');
+  const [chapStatus, setChapStatus] = useState<ContentStatus>('published');
+
+  const [tbTitle, setTbTitle] = useState('');
+  const [tbClass, setTbClass] = useState<ClassLevel>('9');
+  const [tbSubj, setTbSubj] = useState<SubjectId>('biology');
+  const [tbLang, setTbLang] = useState<MediumLanguage>('English');
+  const [tbEdition, setTbEdition] = useState('STBB Official Syllabus');
+  const [tbDesc, setTbDesc] = useState('');
+  const [tbChaptersRaw, setTbChaptersRaw] = useState('');
+  const [tbPdfFile, setTbPdfFile] = useState<File | null>(null);
+  const [tbJobId, setTbJobId] = useState<string | null>(null);
+  const [tbStatus, setTbStatus] = useState<ContentStatus>('published');
+
+  // Admin Past Paper PDF upload state
+  const [apTitle, setApTitle] = useState('');
+  const [apClass, setApClass] = useState<ClassLevel>('10');
+  const [apSubj, setApSubj] = useState<SubjectId>('biology');
+  const [apBoard, setApBoard] = useState<BoardName>('BISE Hyderabad');
+  const [apYear, setApYear] = useState(2024);
+  const [apType, setApType] = useState<PaperExamType>('Official Model Paper');
+  const [apVerif, setApVerif] = useState<PaperVerificationStatus>('model-paper');
+  const [apLang, setApLang] = useState<MediumLanguage>('English');
+  const [apFile, setApFile] = useState<File | null>(null);
+  const [apUrl, setApUrl] = useState('');
+  const [apDesc, setApDesc] = useState('');
+  const [apJobId, setApJobId] = useState<string | null>(null);
+
+  // 12-Part Structured Note & Short/Long Q&A
+  const [noteTitle, setNoteTitle] = useState('');
+  const [noteClass, setNoteClass] = useState<ClassLevel>('9');
+  const [noteSubj, setNoteSubj] = useState<SubjectId>('biology');
+  const [noteChapter, setNoteChapter] = useState('Chapter 1');
+  const [noteLang, setNoteLang] = useState<MediumLanguage>('English');
+  const [noteOverview, setNoteOverview] = useState('');
+  const [noteKeyConcepts, setNoteKeyConcepts] = useState('');
+  const [noteDefinitions, setNoteDefinitions] = useState('');
+  const [noteExplanations, setNoteExplanations] = useState('');
+  const [noteFormulas, setNoteFormulas] = useState('');
+  const [noteSolvedEx, setNoteSolvedEx] = useState('');
+  const [noteShortQa, setNoteShortQa] = useState('');
+  const [noteLongQa, setNoteLongQa] = useState('');
+  const [noteMcqs, setNoteMcqs] = useState('');
+  const [noteDiagrams, setNoteDiagrams] = useState('');
+  const [noteMistakes, setNoteMistakes] = useState('');
+  const [noteRevision, setNoteRevision] = useState('');
+  const [noteStatus, setNoteStatus] = useState<ContentStatus>('published');
+
+  const [qaClass, setQaClass] = useState<ClassLevel>('9');
+  const [qaSubj, setQaSubj] = useState<SubjectId>('biology');
+  const [qaType, setQaType] = useState<'short' | 'long'>('short');
+  const [qaMarks, setQaMarks] = useState(4);
+  const [qaChapterTitle, setQaChapterTitle] = useState('Core Sindh Board Syllabus');
+  const [qaQuestion, setQaQuestion] = useState('');
+  const [qaAnswer, setQaAnswer] = useState('');
+  const [qaTip, setQaTip] = useState('');
+  const [qaStatus, setQaStatus] = useState<ContentStatus>('published');
+
+  // MCQ builder state
+  const [mcqClass, setMcqClass] = useState<ClassLevel>('10');
+  const [mcqSubject, setMcqSubject] = useState<SubjectId>('biology');
+  const [mcqTopic, setMcqTopic] = useState('');
+  const [mcqQuestion, setMcqQuestion] = useState('');
+  const [mcqOpts, setMcqOpts] = useState<[string, string, string, string]>(['', '', '', '']);
+  const [mcqCorrect, setMcqCorrect] = useState(0);
+  const [mcqExplain, setMcqExplain] = useState('');
+  const [mcqDiagramId, setMcqDiagramId] = useState('');
+  const [mcqStatus, setMcqStatus] = useState<ContentStatus>('published');
+
+  // Daily Challenge override state
+  const today = new Date().toISOString().slice(0, 10);
+  const [dcTitle, setDcTitle] = useState('');
+  const [dcSelectedIds, setDcSelectedIds] = useState<string[]>([]);
+
+  // Gamification form state
+  const [gamConfig, setGamConfig] = useState<GamificationConfigState | null>(null);
+
+  // Chapter resource & Diagram note forms
+  const [resChapterId, setResChapterId] = useState(allChapters[0]?.id || 'bio-9-ch1');
+  const [resTitle, setResTitle] = useState('');
+  const [resDesc, setResDesc] = useState('');
+  const [resUrl, setResUrl] = useState('');
+
+  const [dNoteDiagramId, setDNoteDiagramId] = useState(allDiagrams[0]?.id || 'respiratory-system');
+  const [dNoteTitle, setDNoteTitle] = useState('');
+  const [dNoteContent, setDNoteContent] = useState('');
+
+  // Platform Settings state
+  const [announcement, setAnnouncement] = useState('');
+  const [maintenanceNotice, setMaintenanceNotice] = useState('');
+  const [allowUploads, setAllowUploads] = useState(true);
+
+  useEffect(() => {
+    fetch('/api/auth/admin-status')
+      .then((r) => r.json())
+      .then((d) => setConfigured(Boolean(d.configured)))
+      .catch(() => setConfigured(true));
+  }, []);
+
+  const tbJob = tbJobId ? uploads.find((u) => u.id === tbJobId) || null : null;
+  const tbUploading = tbJob?.phase === 'uploading' || tbJob?.phase === 'finalizing';
+  const apJob = apJobId ? uploads.find((u) => u.id === apJobId) || null : null;
+  const apUploading = apJob?.phase === 'uploading' || apJob?.phase === 'finalizing';
+
+  useEffect(() => {
+    if (!lastCompletedUpload || !adminToken) return;
+    if (lastCompletedUpload.kind === 'admin-textbook' || lastCompletedUpload.kind === 'textbook' || lastCompletedUpload.kind === 'paper') {
+      fetchOverview(adminToken);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastCompletedUpload?.completedAt, adminToken]);
+
+  useEffect(() => {
+    if (!tbJob) return;
+    if (tbJob.phase === 'completed') {
+      setTbTitle('');
+      setTbDesc('');
+      setTbChaptersRaw('');
+      setTbPdfFile(null);
+      setTbJobId(null);
+      flash('Textbook published to Library.');
+    } else if (tbJob.phase === 'error' || tbJob.phase === 'cancelled') {
+      setError(tbJob.error || 'Unable to upload textbook.');
+      setTbJobId(null);
+    }
+  }, [tbJob]);
+
+  useEffect(() => {
+    if (!apJob) return;
+    if (apJob.phase === 'completed') {
+      setApTitle('');
+      setApDesc('');
+      setApUrl('');
+      setApFile(null);
+      setApJobId(null);
+      flash('Past paper uploaded and published.');
+    } else if (apJob.phase === 'error' || apJob.phase === 'cancelled') {
+      setError(apJob.error || 'Unable to upload past paper.');
+      setApJobId(null);
+    }
+  }, [apJob]);
+
+  async function fetchOverview(token: string) {
+    const res = await fetch('/api/admin/overview', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      const data = (await res.json()) as AdminOverview;
+      setOverview(data);
+      if (data.gamificationConfig) setGamConfig(data.gamificationConfig);
+      if (data.adminSettings) {
+        setAnnouncement(data.adminSettings.platformAnnouncement || '');
+        setMaintenanceNotice(data.adminSettings.maintenanceNotice || '');
+        setAllowUploads(Boolean(data.adminSettings.allowStudentUploads));
+      }
+      const todayOv = data.dailyChallengeOverrides?.[today];
+      if (todayOv) {
+        setDcTitle(todayOv.title || '');
+        setDcSelectedIds(todayOv.questionIds || []);
+      }
+    }
+  }
+
+  async function handleAdminAuth(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    const endpoint = configured ? '/api/auth/admin-login' : '/api/auth/admin-bootstrap';
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Authentication failed.');
+        return;
+      }
+      setAdminToken(data.token);
+      setConfigured(true);
+      setPasscode('');
+      await fetchOverview(data.token);
+    } catch {
+      setError('Server connection error.');
+    }
+  }
+
+  function flash(msg: string) {
+    setStatusMsg(msg);
+    window.setTimeout(() => setStatusMsg(''), 3500);
+  }
+
+  async function verifyPaper(id: string, verificationStatus: string, contentStatus?: ContentStatus) {
+    if (!adminToken) return;
+    await fetch(`/api/admin/papers/${id}/verify`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ verificationStatus, ...(contentStatus ? { contentStatus } : {}) }),
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash('Paper status updated.');
+  }
+
+  async function deletePaper(id: string) {
+    if (!adminToken) return;
+    await fetch(`/api/admin/papers/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash('Paper deleted.');
+  }
+
+  async function handleAddSubject(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adminToken) return;
+    const classLevels: ClassLevel[] = subjClasses === 'both' ? ['9', '10'] : [subjClasses];
+    const res = await fetch('/api/admin/subjects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        name: subjName,
+        nameUr: subjNameUr || subjName,
+        code: subjCode,
+        category: subjCat,
+        classLevels,
+        contentStatus: 'published',
+      }),
+    });
+    if (res.ok) {
+      setSubjName('');
+      setSubjNameUr('');
+      setSubjCode('');
+      await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+      flash('Subject added to library.');
+    }
+  }
+
+  async function handleDeleteSubject(id: string) {
+    if (!adminToken) return;
+    await fetch(`/api/admin/subjects/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash('Subject removed.');
+  }
+
+  async function handleAddChapter(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adminToken) return;
+    const res = await fetch('/api/admin/chapters', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        number: chapNum,
+        classLevel: chapClass,
+        subject: chapSubj,
+        title: chapTitle,
+        titleUr: chapTitleUr || chapTitle,
+        summary: chapSummary,
+        contentStatus: chapStatus,
+      }),
+    });
+    if (res.ok) {
+      setChapTitle('');
+      setChapTitleUr('');
+      setChapSummary('');
+      await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+      flash('Chapter published.');
+    }
+  }
+
+  async function handleChapterStatus(id: string, contentStatus: ContentStatus) {
+    if (!adminToken) return;
+    await fetch(`/api/admin/chapters/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ contentStatus }),
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash('Chapter workflow status updated.');
+  }
+
+  async function handleDeleteChapter(id: string) {
+    if (!adminToken) return;
+    await fetch(`/api/admin/chapters/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash('Chapter deleted.');
+  }
+
+  function handleTbFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const validationErr = isValidPdfSelection(file);
+    if (validationErr) {
+      setError(validationErr);
+      return;
+    }
+    setError('');
+    setTbPdfFile(file);
+  }
+
+  function handleAddTextbook(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adminToken || tbUploading) return;
+    setError('');
+    const jobId = startAdminTextbookUpload({
+      file: tbPdfFile,
+      adminToken,
+      title: tbTitle,
+      classLevel: tbClass,
+      subject: tbSubj,
+      language: tbLang,
+      edition: tbEdition,
+      description: tbDesc,
+      chaptersList: tbChaptersRaw
+        .split('\n')
+        .map((x) => x.trim())
+        .filter(Boolean),
+      contentStatus: tbStatus,
+    });
+    setTbJobId(jobId);
+  }
+
+  function handleApFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const validationErr = isValidPdfSelection(file);
+    if (validationErr) {
+      setError(validationErr);
+      return;
+    }
+    setError('');
+    setApFile(file);
+    if (!apTitle.trim()) {
+      setApTitle(file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim());
+    }
+  }
+
+  function handleAdminAddPaper(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adminToken || apUploading) return;
+    if (!apTitle.trim()) {
+      setError('Past paper title is required.');
+      return;
+    }
+    if (!apFile && !apUrl.trim()) {
+      setError('Please select a PDF file or enter an external PDF URL.');
+      return;
+    }
+    setError('');
+    const jobId = startPaperUpload({
+      file: apFile,
+      token: adminToken,
+      title: apTitle.trim(),
+      subject: apSubj,
+      classLevel: apClass,
+      board: apBoard,
+      year: apYear,
+      examType: apType,
+      verificationStatus: apVerif,
+      language: apLang,
+      solutionStatus: 'Unsolved',
+      isRepeated: false,
+      description: apDesc.trim() || `${apBoard} Class ${apClass} ${apSubj} resource.`,
+      url: apUrl.trim() || undefined,
+    });
+    setApJobId(jobId);
+  }
+
+  async function handleTextbookStatus(id: string, contentStatus: ContentStatus) {
+    if (!adminToken) return;
+    await fetch(`/api/admin/textbooks/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ contentStatus }),
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash('Textbook workflow status updated.');
+  }
+
+  async function handleDeleteTextbook(id: string) {
+    if (!adminToken) return;
+    await fetch(`/api/admin/textbooks/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash('Textbook deleted.');
+  }
+
+  async function handleAddStructuredNote(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adminToken) return;
+    const splitLines = (raw: string) => raw.split('\n').map((l) => l.trim()).filter(Boolean);
+    const parseDefs = (raw: string) =>
+      splitLines(raw).map((l) => {
+        const [term, ...rest] = l.split(':');
+        return { term: term.trim(), meaning: rest.join(':').trim() || term.trim() };
+      });
+    const parseQa = (raw: string) =>
+      splitLines(raw).map((l) => {
+        const [q, ...rest] = l.split('|');
+        return { q: q.trim(), a: rest.join('|').trim() || q.trim() };
+      });
+
+    const res = await fetch('/api/admin/notes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        title: noteTitle,
+        classLevel: noteClass,
+        subject: noteSubj,
+        chapter: noteChapter,
+        language: noteLang,
+        overview: noteOverview,
+        keyConcepts: splitLines(noteKeyConcepts),
+        definitions: parseDefs(noteDefinitions),
+        explanations: noteExplanations,
+        formulas: splitLines(noteFormulas),
+        solvedExamples: noteSolvedEx,
+        shortQuestions: parseQa(noteShortQa),
+        longQuestions: parseQa(noteLongQa),
+        mcqsSummary: splitLines(noteMcqs),
+        diagramsToPractice: splitLines(noteDiagrams),
+        commonMistakes: splitLines(noteMistakes),
+        quickRevisionSheet: noteRevision,
+        contentStatus: noteStatus,
+      }),
+    });
+    if (res.ok) {
+      setNoteTitle('');
+      setNoteOverview('');
+      setNoteKeyConcepts('');
+      setNoteDefinitions('');
+      setNoteExplanations('');
+      setNoteFormulas('');
+      setNoteSolvedEx('');
+      setNoteShortQa('');
+      setNoteLongQa('');
+      setNoteMcqs('');
+      setNoteDiagrams('');
+      setNoteMistakes('');
+      setNoteRevision('');
+      await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+      flash('12-part structured note saved.');
+    }
+  }
+
+  async function handleNoteStatus(id: string, contentStatus: ContentStatus) {
+    if (!adminToken) return;
+    await fetch(`/api/admin/notes/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ contentStatus }),
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash('Note status updated.');
+  }
+
+  async function handleDeleteStructuredNote(id: string) {
+    if (!adminToken) return;
+    await fetch(`/api/admin/notes/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash('Structured note deleted.');
+  }
+
+  async function handleAddShortLong(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adminToken) return;
+    const res = await fetch('/api/admin/short-long', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        classLevel: qaClass,
+        subject: qaSubj,
+        type: qaType,
+        marks: qaMarks,
+        chapterTitle: qaChapterTitle,
+        question: qaQuestion,
+        answer: qaAnswer,
+        boardStyleTip: qaTip,
+        contentStatus: qaStatus,
+      }),
+    });
+    if (res.ok) {
+      setQaQuestion('');
+      setQaAnswer('');
+      setQaTip('');
+      await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+      flash('Short/Long board Q&A published.');
+    }
+  }
+
+  async function handleShortLongStatus(id: string, contentStatus: ContentStatus) {
+    if (!adminToken) return;
+    await fetch(`/api/admin/short-long/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ contentStatus }),
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash('Q&A workflow status updated.');
+  }
+
+  async function handleDeleteShortLong(id: string) {
+    if (!adminToken) return;
+    await fetch(`/api/admin/short-long/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash('Q&A deleted.');
+  }
+
+  async function handleAddMcq(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adminToken) return;
+    const res = await fetch('/api/admin/mcqs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        classLevel: mcqClass,
+        subject: mcqSubject,
+        topic: mcqTopic || 'Core Syllabus',
+        question: mcqQuestion,
+        options: mcqOpts,
+        correctIndex: mcqCorrect,
+        explanation: mcqExplain,
+        diagramId: mcqDiagramId || undefined,
+        contentStatus: mcqStatus,
+      }),
+    });
+    if (res.ok) {
+      setMcqTopic('');
+      setMcqQuestion('');
+      setMcqOpts(['', '', '', '']);
+      setMcqExplain('');
+      setMcqDiagramId('');
+      await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+      flash('New MCQ saved to server quiz bank.');
+    }
+  }
+
+  async function handleMcqStatus(id: string, contentStatus: ContentStatus) {
+    if (!adminToken) return;
+    await fetch(`/api/admin/mcqs/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ contentStatus }),
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash('MCQ status updated.');
+  }
+
+  async function handleDeleteMcq(id: string) {
+    if (!adminToken) return;
+    await fetch(`/api/admin/mcqs/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash('MCQ deleted.');
+  }
+
+  async function handleSaveDailyChallenge(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adminToken) return;
+    await fetch('/api/admin/daily-challenge', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        date: today,
+        title: dcTitle || `Featured Daily Challenge (${today})`,
+        questionIds: dcSelectedIds,
+      }),
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash(dcSelectedIds.length > 0 ? 'Today’s Daily Challenge override saved.' : 'Cleared Daily Challenge override.');
+  }
+
+  async function handleSaveGamification(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adminToken || !gamConfig) return;
+    await fetch('/api/admin/gamification', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify(gamConfig),
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash('Gamification & Achievement XP rules updated.');
+  }
+
+  async function handleAddChapterResource(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adminToken) return;
+    const res = await fetch('/api/admin/chapter-resources', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        chapterId: resChapterId,
+        title: resTitle,
+        description: resDesc,
+        url: resUrl,
+      }),
+    });
+    if (res.ok) {
+      setResTitle('');
+      setResDesc('');
+      setResUrl('');
+      await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+      flash('Chapter resource published.');
+    }
+  }
+
+  async function handleDeleteChapterResource(id: string) {
+    if (!adminToken) return;
+    await fetch(`/api/admin/chapter-resources/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+  }
+
+  async function handleAddDiagramNote(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adminToken) return;
+    const res = await fetch('/api/admin/diagram-notes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        diagramId: dNoteDiagramId,
+        title: dNoteTitle,
+        content: dNoteContent,
+      }),
+    });
+    if (res.ok) {
+      setDNoteTitle('');
+      setDNoteContent('');
+      await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+      flash('Diagram study note published.');
+    }
+  }
+
+  async function handleDeleteDiagramNote(id: string) {
+    if (!adminToken) return;
+    await fetch(`/api/admin/diagram-notes/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+  }
+
+  async function handleClearSystemErrors() {
+    if (!adminToken) return;
+    await fetch('/api/admin/system-errors', {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    await fetchOverview(adminToken);
+    flash('System error logs cleared.');
+  }
+
+  async function handleSaveSettings(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adminToken) return;
+    await fetch('/api/admin/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        platformAnnouncement: announcement,
+        maintenanceNotice,
+        allowStudentUploads: allowUploads,
+      }),
+    });
+    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    flash('Platform settings saved.');
+  }
+
+  if (!adminToken) {
+    return (
+      <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
+        <div className="flex items-center gap-2">
+          <Shield className="h-5 w-5 text-sky-600 dark:text-[#28C7F7]" />
+          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">{t('adminConsole')}</h2>
+        </div>
+
+        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          {configured === false
+            ? 'First-run administrator setup: choose an administrator passcode (min 6 characters) to claim the Admin Console.'
+            : 'Enter the administrator passcode to manage textbooks, chapters, 12-part notes, Q&A, quizzes, workflows, and logs.'}
+        </p>
+
+        <form onSubmit={handleAdminAuth} className="space-y-3">
+          <div>
+            <label className="block text-xs font-medium mb-1">
+              {configured === false ? 'Create Admin Passcode' : 'Admin Passcode'}
+            </label>
+            <div className="relative">
+              <Lock className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={passcode}
+                onChange={(e) => setPasscode(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 ps-9 pe-3 py-2 text-sm dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+            </div>
+          </div>
+          {error && <p className="text-xs text-rose-500">{error}</p>}
+          <button
+            type="submit"
+            className="w-full rounded-lg bg-[#28C7F7] py-2.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+          >
+            {configured === false ? 'Claim & Open Admin Console' : 'Unlock Admin Console'}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Top KPI Summary */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-[#1E3554] dark:bg-[#12243A]">
+          <p className="text-xs text-slate-500">Registered Students</p>
+          <p className="mt-1 font-mono text-2xl font-bold tabular-nums">{overview?.totalUsers ?? 0}</p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-[#1E3554] dark:bg-[#12243A]">
+          <p className="text-xs text-slate-500">Published Textbooks / Papers</p>
+          <p className="mt-1 font-mono text-2xl font-bold text-blue-600 tabular-nums">
+            {allTextbooks.length} / {allPapers.length}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-[#1E3554] dark:bg-[#12243A]">
+          <p className="text-xs text-slate-500">Active MCQs / Q&amp;A</p>
+          <p className="mt-1 font-mono text-2xl font-bold text-[#28C7F7] tabular-nums">
+            {allMcqs.length} / {allSolvedQa.length}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-[#1E3554] dark:bg-[#12243A]">
+          <p className="text-xs text-slate-500">Total AI Tutor Queries</p>
+          <p className="mt-1 font-mono text-2xl font-bold text-emerald-500 tabular-nums">
+            {overview?.aiUsage?.totalRequests ?? 0}
+          </p>
+        </div>
+      </div>
+
+      {/* Tab Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 dark:border-[#1E3554] dark:bg-[#12243A]">
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { id: 'overview', label: 'Coverage & Papers', icon: Shield },
+            { id: 'curriculum', label: 'Subjects, Chapters & Textbooks', icon: Layers },
+            { id: 'notes-qa', label: '12-Part Notes & Q&A', icon: FileText },
+            { id: 'quizzes', label: 'Quiz & Daily Challenge', icon: ClipboardList },
+            { id: 'resources', label: 'Diagrams & Resources', icon: Atom },
+            { id: 'gamification', label: 'XP & Badges', icon: Award },
+            { id: 'settings', label: 'Settings & Logs', icon: Settings },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id as AdminTab)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-colors ${
+                  activeTab === tab.id
+                    ? 'bg-[#28C7F7] text-[#07111F]'
+                    : 'text-slate-600 hover:bg-slate-100 dark:text-[#A8B7CA] dark:hover:bg-[#0D1B2D]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        {statusMsg && <span className="text-xs font-semibold text-emerald-500">{statusMsg}</span>}
+      </div>
+
+      {activeTab === 'overview' && (
+        <div className="space-y-6">
+          {/* Student Activity Analytics */}
+          {overview?.studentActivity && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A]">
+              <h3 className="font-display text-sm font-bold mb-3 flex items-center gap-2">
+                <Activity className="h-4 w-4 text-[#28C7F7]" />
+                <span>Aggregate Student Activity</span>
+              </h3>
+              <div className="grid gap-3 sm:grid-cols-5 text-xs">
+                <div className="rounded-xl border border-slate-200 dark:border-[#1E3554] p-3">
+                  <p className="text-slate-500">Active Learners</p>
+                  <p className="mt-1 font-mono text-lg font-bold">{overview.studentActivity.activeLearners}</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 dark:border-[#1E3554] p-3">
+                  <p className="text-slate-500">Total Quiz Records</p>
+                  <p className="mt-1 font-mono text-lg font-bold">{overview.studentActivity.totalQuizResults}</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 dark:border-[#1E3554] p-3">
+                  <p className="text-slate-500">Total Saved Notes</p>
+                  <p className="mt-1 font-mono text-lg font-bold">{overview.studentActivity.totalSavedNotes}</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 dark:border-[#1E3554] p-3">
+                  <p className="text-slate-500">Study Minutes Logged</p>
+                  <p className="mt-1 font-mono text-lg font-bold">{overview.studentActivity.totalStudyMinutes}m</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 dark:border-[#1E3554] p-3">
+                  <p className="text-slate-500">AI Threads Saved</p>
+                  <p className="mt-1 font-mono text-lg font-bold">{overview.studentActivity.totalConversations}</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Content Coverage Matrix */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3">
+            <h3 className="font-display text-base font-bold">
+              Sindh Board Class 9 &amp; 10 Content Coverage Matrix
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-[#1E3554] text-slate-500">
+                    <th className="py-2 pe-4">Subject</th>
+                    <th className="py-2 pe-4">Classes</th>
+                    <th className="py-2 pe-4">Textbooks</th>
+                    <th className="py-2 pe-4">Chapters</th>
+                    <th className="py-2 pe-4">Notes</th>
+                    <th className="py-2 pe-4">MCQs</th>
+                    <th className="py-2 pe-4">Short/Long Q&amp;A</th>
+                    <th className="py-2">Papers</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-[#1E3554]">
+                  {allSubjects.map((sub) => (
+                    <tr key={sub.id}>
+                      <td className="py-2 pe-4 font-bold">{sub.name}</td>
+                      <td className="py-2 pe-4 font-mono">{sub.classLevels.join(' & ')}</td>
+                      <td className="py-2 pe-4 font-mono">
+                        {allTextbooks.filter((tb) => tb.subject === sub.id).length}
+                      </td>
+                      <td className="py-2 pe-4 font-mono">
+                        {allChapters.filter((ch) => ch.subject === sub.id).length}
+                      </td>
+                      <td className="py-2 pe-4 font-mono">
+                        {adminNotes.filter((n) => n.subject === sub.id).length}
+                      </td>
+                      <td className="py-2 pe-4 font-mono">
+                        {allMcqs.filter((m) => m.subject === sub.id).length}
+                      </td>
+                      <td className="py-2 pe-4 font-mono">
+                        {allSolvedQa.filter((q) => q.subject === sub.id).length}
+                      </td>
+                      <td className="py-2 font-mono">
+                        {allPapers.filter((p) => p.subject === sub.id).length}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {overview?.aiUsage && Object.keys(overview.aiUsage.bySubject).length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A]">
+              <h3 className="font-display text-sm font-bold mb-3 flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[#28C7F7]" />
+                <span>Aggregate AI Tutor Subject Activity</span>
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(overview.aiUsage.bySubject).map(([sub, cnt]) => (
+                  <span
+                    key={sub}
+                    className="rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 font-mono text-xs"
+                  >
+                    {sub}: <strong>{cnt}</strong>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Admin Direct Past Paper PDF Upload */}
+          <form
+            onSubmit={handleAdminAddPaper}
+            className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-base font-bold">Upload Past Paper PDF</h3>
+                <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">
+                  Upload official or practice past papers up to 500 MB. Transfers continue in the background if you switch tabs or pages.
+                </p>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <input
+                type="text"
+                required
+                disabled={apUploading}
+                placeholder="Paper Title (e.g. BSEK Class 10 Physics 2024)"
+                value={apTitle}
+                onChange={(e) => setApTitle(e.target.value)}
+                className="sm:col-span-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <select
+                value={apClass}
+                disabled={apUploading}
+                onChange={(e) => setApClass(e.target.value as ClassLevel)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="9">Class 9</option>
+                <option value="10">Class 10</option>
+              </select>
+              <select
+                value={apSubj}
+                disabled={apUploading}
+                onChange={(e) => setApSubj(e.target.value as SubjectId)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                {allSubjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={apBoard}
+                disabled={apUploading}
+                onChange={(e) => setApBoard(e.target.value as BoardName)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="BISE Hyderabad">BISE Hyderabad</option>
+                <option value="BSEK Karachi">BSEK Karachi</option>
+                <option value="Sindh Textbook Board">Sindh Textbook Board</option>
+                <option value="Independent Archive">Independent Archive</option>
+              </select>
+              <select
+                value={apType}
+                disabled={apUploading}
+                onChange={(e) => setApType(e.target.value as PaperExamType)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="Official Model Paper">Official Model Paper</option>
+                <option value="Annual Past Paper">Annual Past Paper</option>
+                <option value="Practice Paper">Practice Paper</option>
+                <option value="Guess / Target Paper">Guess / Target Paper</option>
+              </select>
+              <select
+                value={apVerif}
+                disabled={apUploading}
+                onChange={(e) => setApVerif(e.target.value as PaperVerificationStatus)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="verified-official">Official Board Resource</option>
+                <option value="model-paper">Official Model Paper</option>
+                <option value="practice-paper">Practice Paper</option>
+                <option value="independent-archive">Independent Archive</option>
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  min={2010}
+                  max={2030}
+                  disabled={apUploading}
+                  value={apYear}
+                  onChange={(e) => setApYear(Number(e.target.value))}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                />
+                <select
+                  value={apLang}
+                  disabled={apUploading}
+                  onChange={(e) => setApLang(e.target.value as MediumLanguage)}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                >
+                  <option value="English">English</option>
+                  <option value="Urdu">Urdu</option>
+                  <option value="Sindhi">Sindhi</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium">Past Paper PDF File (≤ 500 MB)</label>
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  disabled={apUploading}
+                  onChange={handleApFileChange}
+                  className="text-xs"
+                />
+                {apFile && (
+                  <p className="text-[11px] text-emerald-500 tabular-nums">
+                    Attached: {apFile.name} ({formatFileSizeMb(apFile.size)})
+                  </p>
+                )}
+              </div>
+              <input
+                type="url"
+                disabled={apUploading}
+                placeholder="Or External PDF URL (optional)"
+                value={apUrl}
+                onChange={(e) => setApUrl(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+            </div>
+            <input
+              type="text"
+              disabled={apUploading}
+              placeholder="Short description / notes (optional)"
+              value={apDesc}
+              onChange={(e) => setApDesc(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+            {apJob && apUploading && (
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] font-semibold text-[#28C7F7] tabular-nums">
+                  <span>
+                    {formatFileSizeMb(apJob.uploadedBytes)} / {formatFileSizeMb(apJob.totalBytes)}
+                    {apJob.speedMbps > 0 ? ` · ${apJob.speedMbps.toFixed(1)} MB/s` : ''}
+                  </span>
+                  <span>{apJob.percent}%</span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-[#0D1B2D]">
+                  <div className="h-full bg-[#28C7F7] transition-all" style={{ width: `${apJob.percent}%` }} />
+                </div>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {apUploading && apJobId && (
+                <button
+                  type="button"
+                  onClick={() => cancelUpload(apJobId)}
+                  className="rounded-lg border border-rose-500/40 px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400"
+                >
+                  Cancel Upload
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={apUploading}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] disabled:opacity-50"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>{apUploading ? 'Uploading in Background...' : 'Publish Past Paper'}</span>
+              </button>
+            </div>
+          </form>
+
+          {/* Upload & Verification Management */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3">
+            <h3 className="font-display text-base font-bold">Uploaded Past Paper Moderation</h3>
+            {!overview?.customPapers.length ? (
+              <p className="text-xs text-slate-500">No uploaded papers yet.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {overview.customPapers.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 dark:border-[#1E3554] p-3 text-xs"
+                  >
+                    <div>
+                      <p className="font-bold text-slate-900 dark:text-white">{p.title}</p>
+                      <p className="text-slate-500">
+                        {p.board} · Class {p.classLevel} · Status:{' '}
+                        <span className="font-mono">{p.verificationStatus}</span> · Workflow:{' '}
+                        <span className="font-mono">{p.contentStatus || 'published'}</span>
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={p.contentStatus || 'published'}
+                        onChange={(e) =>
+                          verifyPaper(p.id, p.verificationStatus, e.target.value as ContentStatus)
+                        }
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                      >
+                        {WORKFLOW_STATUSES.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => verifyPaper(p.id, 'verified-official', 'published')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 px-2.5 py-1 text-emerald-700 dark:text-emerald-300"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Mark Official</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deletePaper(p.id)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 px-2.5 py-1 text-rose-600 dark:text-rose-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Contact Messages */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3">
+            <h3 className="font-display text-base font-bold">Student &amp; Educator Feedback</h3>
+            {!overview?.contactMessages.length ? (
+              <p className="text-xs text-slate-500">No contact messages submitted yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {overview.contactMessages.map((msg) => (
+                  <div key={msg.id} className="rounded-xl border border-slate-100 dark:border-[#1E3554] p-3 text-xs">
+                    <p className="font-bold">
+                      {msg.name} ({msg.email})
+                    </p>
+                    <p className="mt-1 text-slate-600 dark:text-slate-300">{msg.message}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'curriculum' && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* Add Subject & Chapter */}
+          <div className="lg:col-span-6 space-y-6">
+            <form
+              onSubmit={handleAddSubject}
+              className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3"
+            >
+              <h3 className="font-display text-base font-bold">Add Custom Curriculum Subject</h3>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <input
+                  type="text"
+                  required
+                  placeholder="Subject Name"
+                  value={subjName}
+                  onChange={(e) => setSubjName(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                />
+                <input
+                  type="text"
+                  placeholder="Urdu Name"
+                  value={subjNameUr}
+                  onChange={(e) => setSubjNameUr(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                />
+                <input
+                  type="text"
+                  placeholder="Code (e.g. ENG)"
+                  value={subjCode}
+                  onChange={(e) => setSubjCode(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <select
+                  value={subjCat}
+                  onChange={(e) => setSubjCat(e.target.value as 'science' | 'math-lang' | 'compulsory')}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                >
+                  <option value="science">Science</option>
+                  <option value="math-lang">Math &amp; Languages</option>
+                  <option value="compulsory">Compulsory</option>
+                </select>
+                <select
+                  value={subjClasses}
+                  onChange={(e) => setSubjClasses(e.target.value as 'both' | '9' | '10')}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                >
+                  <option value="both">Class 9 &amp; 10</option>
+                  <option value="9">Class 9 Only</option>
+                  <option value="10">Class 10 Only</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add Subject</span>
+              </button>
+
+              {(overview?.customSubjects || []).length > 0 && (
+                <div className="space-y-1.5 pt-2">
+                  {overview?.customSubjects?.map((s) => (
+                    <div
+                      key={s.id}
+                      className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 text-xs"
+                    >
+                      <span>{s.name} ({s.code})</span>
+                      <button type="button" onClick={() => handleDeleteSubject(s.id)} className="text-rose-500">
+                        Delete
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </form>
+
+            <form
+              onSubmit={handleAddChapter}
+              className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3"
+            >
+              <h3 className="font-display text-base font-bold">Add Syllabus Chapter</h3>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <select
+                  value={chapClass}
+                  onChange={(e) => setChapClass(e.target.value as ClassLevel)}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                >
+                  <option value="9">Class 9</option>
+                  <option value="10">Class 10</option>
+                </select>
+                <select
+                  value={chapSubj}
+                  onChange={(e) => setChapSubj(e.target.value as SubjectId)}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                >
+                  {allSubjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  value={chapNum}
+                  onChange={(e) => setChapNum(Number(e.target.value) || 1)}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                />
+              </div>
+              <input
+                type="text"
+                required
+                placeholder="Chapter Title (English)"
+                value={chapTitle}
+                onChange={(e) => setChapTitle(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <input
+                type="text"
+                placeholder="Urdu Title (optional)"
+                value={chapTitleUr}
+                onChange={(e) => setChapTitleUr(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <textarea
+                rows={2}
+                placeholder="Chapter summary..."
+                value={chapSummary}
+                onChange={(e) => setChapSummary(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <select
+                  value={chapStatus}
+                  onChange={(e) => setChapStatus(e.target.value as ContentStatus)}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                >
+                  {WORKFLOW_STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      Workflow: {st}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  className="rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F]"
+                >
+                  Publish Chapter
+                </button>
+              </div>
+              {(overview?.customChapters || []).length > 0 && (
+                <div className="space-y-1.5 pt-2">
+                  {overview?.customChapters?.map((ch) => (
+                    <div
+                      key={ch.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 text-xs"
+                    >
+                      <span className="truncate">Ch {ch.number}: {ch.title}</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <select
+                          value={ch.contentStatus || 'published'}
+                          onChange={(e) => handleChapterStatus(ch.id, e.target.value as ContentStatus)}
+                          className="rounded border border-slate-200 dark:border-[#1E3554] bg-transparent px-1.5 py-0.5 text-[11px]"
+                        >
+                          {WORKFLOW_STATUSES.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                        <button type="button" onClick={() => handleDeleteChapter(ch.id)} className="text-rose-500">
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </form>
+          </div>
+
+          {/* Add / Upload Textbook */}
+          <form
+            onSubmit={handleAddTextbook}
+            className="lg:col-span-6 rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3"
+          >
+            <h3 className="font-display text-base font-bold">Publish STBB Textbook &amp; PDF</h3>
+            <input
+              type="text"
+              required
+              placeholder="Textbook Title (e.g. Sindh Board Class 10 Biology)"
+              value={tbTitle}
+              onChange={(e) => setTbTitle(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+            <div className="grid gap-3 sm:grid-cols-3">
+              <select
+                value={tbClass}
+                onChange={(e) => setTbClass(e.target.value as ClassLevel)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="9">Class 9</option>
+                <option value="10">Class 10</option>
+              </select>
+              <select
+                value={tbSubj}
+                onChange={(e) => setTbSubj(e.target.value as SubjectId)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                {allSubjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={tbLang}
+                onChange={(e) => setTbLang(e.target.value as MediumLanguage)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="English">English</option>
+                <option value="Urdu">Urdu</option>
+                <option value="Sindhi">Sindhi</option>
+              </select>
+            </div>
+            <input
+              type="text"
+              placeholder="Edition / Publisher"
+              value={tbEdition}
+              onChange={(e) => setTbEdition(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+            <textarea
+              rows={2}
+              placeholder="Textbook overview..."
+              value={tbDesc}
+              onChange={(e) => setTbDesc(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+            <textarea
+              rows={3}
+              placeholder="Chapters list (one chapter title per line)"
+              value={tbChaptersRaw}
+              onChange={(e) => setTbChaptersRaw(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-medium">Optional Official PDF Upload (≤ 500 MB)</label>
+              <input
+                type="file"
+                accept="application/pdf,.pdf"
+                disabled={tbUploading}
+                onChange={handleTbFileChange}
+                className="text-xs"
+              />
+              {tbPdfFile && (
+                <p className="text-[11px] text-emerald-500 tabular-nums">
+                  Attached: {tbPdfFile.name} ({formatFileSizeMb(tbPdfFile.size)})
+                </p>
+              )}
+              {tbJob && tbUploading && (
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[11px] font-semibold text-[#28C7F7] tabular-nums">
+                    <span>
+                      {formatFileSizeMb(tbJob.uploadedBytes)} / {formatFileSizeMb(tbJob.totalBytes)}
+                      {tbJob.speedMbps > 0 ? ` · ${tbJob.speedMbps.toFixed(1)} MB/s` : ''}
+                    </span>
+                    <span>{tbJob.percent}%</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-[#0D1B2D]">
+                    <div className="h-full bg-[#28C7F7] transition-all" style={{ width: `${tbJob.percent}%` }} />
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <select
+                value={tbStatus}
+                onChange={(e) => setTbStatus(e.target.value as ContentStatus)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                {WORKFLOW_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    Workflow: {st}
+                  </option>
+                ))}
+              </select>
+              <div className="flex items-center gap-2">
+                {tbUploading && tbJobId && (
+                  <button
+                    type="button"
+                    onClick={() => cancelUpload(tbJobId)}
+                    className="rounded-lg border border-rose-500/40 px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400"
+                  >
+                    Cancel Upload
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={tbUploading}
+                  className="rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] disabled:opacity-50"
+                >
+                  {tbUploading ? 'Uploading in Background...' : 'Publish Textbook'}
+                </button>
+              </div>
+            </div>
+
+            {(overview?.textbooks || []).length > 0 && (
+              <div className="space-y-2 border-t border-slate-100 dark:border-[#1E3554] pt-3">
+                <p className="text-xs font-bold">Admin Textbooks ({overview?.textbooks?.length})</p>
+                {overview?.textbooks?.map((tb) => (
+                  <div
+                    key={tb.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-2 text-xs"
+                  >
+                    <span className="truncate font-semibold">{tb.title}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <select
+                        value={tb.contentStatus}
+                        onChange={(e) => handleTextbookStatus(tb.id, e.target.value as ContentStatus)}
+                        className="rounded border border-slate-200 dark:border-[#1E3554] bg-transparent px-1.5 py-0.5 text-[11px]"
+                      >
+                        {WORKFLOW_STATUSES.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                      <button type="button" onClick={() => handleDeleteTextbook(tb.id)} className="text-rose-500">
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </form>
+        </div>
+      )}
+
+      {activeTab === 'notes-qa' && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* 12-Section Structured Note Form */}
+          <form
+            onSubmit={handleAddStructuredNote}
+            className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3"
+          >
+            <h3 className="font-display text-base font-bold">Publish 12-Section Sindh Board Study Note</h3>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <select
+                value={noteClass}
+                onChange={(e) => setNoteClass(e.target.value as ClassLevel)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="9">Class 9</option>
+                <option value="10">Class 10</option>
+              </select>
+              <select
+                value={noteSubj}
+                onChange={(e) => setNoteSubj(e.target.value as SubjectId)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                {allSubjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={noteLang}
+                onChange={(e) => setNoteLang(e.target.value as MediumLanguage)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="English">English</option>
+                <option value="Urdu">Urdu</option>
+                <option value="Sindhi">Sindhi</option>
+              </select>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input
+                type="text"
+                required
+                placeholder="Note Title (e.g. Gaseous Exchange Full Guide)"
+                value={noteTitle}
+                onChange={(e) => setNoteTitle(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <input
+                type="text"
+                placeholder="Chapter Label"
+                value={noteChapter}
+                onChange={(e) => setNoteChapter(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+            </div>
+
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <textarea
+                rows={2}
+                placeholder="1. Overview"
+                value={noteOverview}
+                onChange={(e) => setNoteOverview(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <textarea
+                rows={2}
+                placeholder="2. Key Concepts (one per line)"
+                value={noteKeyConcepts}
+                onChange={(e) => setNoteKeyConcepts(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <textarea
+                rows={2}
+                placeholder="3. Definitions (Term: Meaning per line)"
+                value={noteDefinitions}
+                onChange={(e) => setNoteDefinitions(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <textarea
+                rows={2}
+                placeholder="4. Detailed Explanations"
+                value={noteExplanations}
+                onChange={(e) => setNoteExplanations(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <textarea
+                rows={2}
+                placeholder="5. Key Formulas / Reactions (one per line)"
+                value={noteFormulas}
+                onChange={(e) => setNoteFormulas(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <textarea
+                rows={2}
+                placeholder="6. Solved Examples / Numericals"
+                value={noteSolvedEx}
+                onChange={(e) => setNoteSolvedEx(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <textarea
+                rows={2}
+                placeholder="7. Short Questions (Question | Answer per line)"
+                value={noteShortQa}
+                onChange={(e) => setNoteShortQa(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <textarea
+                rows={2}
+                placeholder="8. Long Questions (Question | Outline per line)"
+                value={noteLongQa}
+                onChange={(e) => setNoteLongQa(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <textarea
+                rows={2}
+                placeholder="9. MCQ High-Yield Points (one per line)"
+                value={noteMcqs}
+                onChange={(e) => setNoteMcqs(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <textarea
+                rows={2}
+                placeholder="10. Diagrams to Practice (one per line)"
+                value={noteDiagrams}
+                onChange={(e) => setNoteDiagrams(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <textarea
+                rows={2}
+                placeholder="11. Common Mistakes (one per line)"
+                value={noteMistakes}
+                onChange={(e) => setNoteMistakes(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <textarea
+                rows={2}
+                placeholder="12. Quick Revision Summary Sheet"
+                value={noteRevision}
+                onChange={(e) => setNoteRevision(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <select
+                value={noteStatus}
+                onChange={(e) => setNoteStatus(e.target.value as ContentStatus)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                {WORKFLOW_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    Workflow: {st}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                className="rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F]"
+              >
+                Publish Structured Note
+              </button>
+            </div>
+
+            {(overview?.adminNotes || []).length > 0 && (
+              <div className="space-y-1.5 border-t border-slate-100 dark:border-[#1E3554] pt-3">
+                {overview?.adminNotes?.map((n) => (
+                  <div
+                    key={n.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 text-xs"
+                  >
+                    <span className="truncate font-semibold">{n.title}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <select
+                        value={n.contentStatus}
+                        onChange={(e) => handleNoteStatus(n.id, e.target.value as ContentStatus)}
+                        className="rounded border border-slate-200 dark:border-[#1E3554] bg-transparent px-1.5 py-0.5 text-[11px]"
+                      >
+                        {WORKFLOW_STATUSES.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                      <button type="button" onClick={() => handleDeleteStructuredNote(n.id)} className="text-rose-500">
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </form>
+
+          {/* Short & Long Q&A Publisher */}
+          <form
+            onSubmit={handleAddShortLong}
+            className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3"
+          >
+            <h3 className="font-display text-base font-bold">Add Board Short / Long Q&amp;A</h3>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <select
+                value={qaClass}
+                onChange={(e) => setQaClass(e.target.value as ClassLevel)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="9">Class 9</option>
+                <option value="10">Class 10</option>
+              </select>
+              <select
+                value={qaSubj}
+                onChange={(e) => setQaSubj(e.target.value as SubjectId)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                {allSubjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={qaType}
+                onChange={(e) => {
+                  const tp = e.target.value as 'short' | 'long';
+                  setQaType(tp);
+                  setQaMarks(tp === 'long' ? 8 : 4);
+                }}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="short">Short (Sec B)</option>
+                <option value="long">Long (Sec C)</option>
+              </select>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input
+                type="text"
+                placeholder="Chapter Title"
+                value={qaChapterTitle}
+                onChange={(e) => setQaChapterTitle(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={qaMarks}
+                onChange={(e) => setQaMarks(Number(e.target.value) || 4)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+            </div>
+            <textarea
+              required
+              rows={2}
+              placeholder="Board Question..."
+              value={qaQuestion}
+              onChange={(e) => setQaQuestion(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+            <textarea
+              required
+              rows={4}
+              placeholder="Model Answer with marking headings..."
+              value={qaAnswer}
+              onChange={(e) => setQaAnswer(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+            <input
+              type="text"
+              placeholder="Board Style Tip (optional)"
+              value={qaTip}
+              onChange={(e) => setQaTip(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <select
+                value={qaStatus}
+                onChange={(e) => setQaStatus(e.target.value as ContentStatus)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                {WORKFLOW_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    Workflow: {st}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                className="rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F]"
+              >
+                Publish Q&amp;A
+              </button>
+            </div>
+
+            {(overview?.shortLongQuestions || []).length > 0 && (
+              <div className="space-y-1.5 border-t border-slate-100 dark:border-[#1E3554] pt-3">
+                {overview?.shortLongQuestions?.map((q) => (
+                  <div
+                    key={q.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 text-xs"
+                  >
+                    <span className="truncate font-semibold">[{q.type.toUpperCase()}] {q.question}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <select
+                        value={q.contentStatus || 'published'}
+                        onChange={(e) => handleShortLongStatus(q.id, e.target.value as ContentStatus)}
+                        className="rounded border border-slate-200 dark:border-[#1E3554] bg-transparent px-1.5 py-0.5 text-[11px]"
+                      >
+                        {WORKFLOW_STATUSES.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                      <button type="button" onClick={() => handleDeleteShortLong(q.id)} className="text-rose-500">
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </form>
+        </div>
+      )}
+
+      {activeTab === 'quizzes' && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <form
+            onSubmit={handleAddMcq}
+            className="lg:col-span-6 rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3"
+          >
+            <h3 className="font-display text-base font-bold">Add Custom MCQ to Live Quiz Bank</h3>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <select
+                value={mcqClass}
+                onChange={(e) => setMcqClass(e.target.value as ClassLevel)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="9">Class 9</option>
+                <option value="10">Class 10</option>
+              </select>
+              <select
+                value={mcqSubject}
+                onChange={(e) => setMcqSubject(e.target.value as SubjectId)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                {allSubjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                placeholder="Topic (e.g. Osmosis)"
+                value={mcqTopic}
+                onChange={(e) => setMcqTopic(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+            </div>
+
+            <select
+              value={mcqDiagramId}
+              onChange={(e) => setMcqDiagramId(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            >
+              <option value="">No Linked Diagram (Text MCQ)</option>
+              {allDiagrams.map((d) => (
+                <option key={d.id} value={d.id}>
+                  Diagram MCQ: {d.title}
+                </option>
+              ))}
+            </select>
+
+            <textarea
+              required
+              rows={2}
+              placeholder="Enter MCQ question stem..."
+              value={mcqQuestion}
+              onChange={(e) => setMcqQuestion(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              {mcqOpts.map((opt, idx) => (
+                <input
+                  key={idx}
+                  type="text"
+                  required
+                  placeholder={`Option ${String.fromCharCode(65 + idx)}`}
+                  value={opt}
+                  onChange={(e) => {
+                    const copy = [...mcqOpts] as [string, string, string, string];
+                    copy[idx] = e.target.value;
+                    setMcqOpts(copy);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                />
+              ))}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <select
+                value={mcqCorrect}
+                onChange={(e) => setMcqCorrect(Number(e.target.value))}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value={0}>Correct: Option A</option>
+                <option value={1}>Correct: Option B</option>
+                <option value={2}>Correct: Option C</option>
+                <option value={3}>Correct: Option D</option>
+              </select>
+              <input
+                type="text"
+                placeholder="Brief explanation"
+                value={mcqExplain}
+                onChange={(e) => setMcqExplain(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+              <select
+                value={mcqStatus}
+                onChange={(e) => setMcqStatus(e.target.value as ContentStatus)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                {WORKFLOW_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    Workflow: {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Publish MCQ</span>
+            </button>
+
+            {overview?.adminMcqs && overview.adminMcqs.length > 0 && (
+              <div className="border-t border-slate-100 dark:border-[#1E3554] pt-3 space-y-2">
+                <p className="text-xs font-bold">Custom Admin MCQs ({overview.adminMcqs.length})</p>
+                {overview.adminMcqs.map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 dark:border-[#1E3554] p-2.5 text-xs"
+                  >
+                    <span className="truncate">{m.question}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <select
+                        value={m.contentStatus || 'published'}
+                        onChange={(e) => handleMcqStatus(m.id, e.target.value as ContentStatus)}
+                        className="rounded border border-slate-200 dark:border-[#1E3554] bg-transparent px-1.5 py-0.5 text-[11px]"
+                      >
+                        {WORKFLOW_STATUSES.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMcq(m.id)}
+                        className="text-rose-500 hover:underline shrink-0"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </form>
+
+          {/* Daily Challenge Override */}
+          <form
+            onSubmit={handleSaveDailyChallenge}
+            className="lg:col-span-6 rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3"
+          >
+            <h3 className="font-display text-base font-bold">Today’s Daily Challenge ({today})</h3>
+            <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">
+              Select up to 5 featured MCQs to override today’s auto-selected Daily Challenge, or leave empty to use automatic deterministic selection.
+            </p>
+            <input
+              type="text"
+              placeholder="Featured Title (e.g. Pre-Board Biology Sprint)"
+              value={dcTitle}
+              onChange={(e) => setDcTitle(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+            <div className="max-h-72 overflow-y-auto space-y-1.5 rounded-xl border border-slate-200 dark:border-[#1E3554] p-2.5">
+              {allMcqs.slice(0, 30).map((q) => {
+                const checked = dcSelectedIds.includes(q.id);
+                return (
+                  <label key={q.id} className="flex items-start gap-2 text-xs cursor-pointer p-1 hover:bg-slate-50 dark:hover:bg-[#0D1B2D] rounded">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => {
+                        setDcSelectedIds((prev) =>
+                          checked ? prev.filter((x) => x !== q.id) : prev.length < 5 ? [...prev, q.id] : prev
+                        );
+                      }}
+                    />
+                    <span className="line-clamp-1">
+                      <strong>[{q.subject.toUpperCase()} {q.classLevel}]</strong> {q.question}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-xs text-slate-500">{dcSelectedIds.length}/5 selected</span>
+              <button
+                type="submit"
+                className="rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+              >
+                Save Daily Challenge
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {activeTab === 'gamification' && gamConfig && (
+        <form
+          onSubmit={handleSaveGamification}
+          className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-5"
+        >
+          <h3 className="font-display text-base font-bold">Gamification XP &amp; Achievement Rules</h3>
+          <div className="grid gap-4 sm:grid-cols-4">
+            <div>
+              <label className="block text-xs font-semibold mb-1">XP per Chapter</label>
+              <input
+                type="number"
+                value={gamConfig.xpPerChapter}
+                onChange={(e) => setGamConfig({ ...gamConfig, xpPerChapter: Number(e.target.value) })}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">XP per Quiz Correct</label>
+              <input
+                type="number"
+                value={gamConfig.xpPerQuizCorrect}
+                onChange={(e) => setGamConfig({ ...gamConfig, xpPerQuizCorrect: Number(e.target.value) })}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">XP per Daily Correct</label>
+              <input
+                type="number"
+                value={gamConfig.xpPerDailyCorrect}
+                onChange={(e) => setGamConfig({ ...gamConfig, xpPerDailyCorrect: Number(e.target.value) })}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Default Weekly Goal</label>
+              <input
+                type="number"
+                value={gamConfig.weeklyXpGoalDefault}
+                onChange={(e) => setGamConfig({ ...gamConfig, weeklyXpGoalDefault: Number(e.target.value) })}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <p className="text-xs font-bold">Achievement Badge Rules</p>
+            {gamConfig.achievementRules.map((rule, idx) => (
+              <div
+                key={rule.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-[#1E3554] p-3 text-xs"
+              >
+                <div className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={rule.enabled}
+                    onChange={(e) => {
+                      const next = [...gamConfig.achievementRules];
+                      next[idx] = { ...rule, enabled: e.target.checked };
+                      setGamConfig({ ...gamConfig, achievementRules: next });
+                    }}
+                  />
+                  <div>
+                    <p className="font-bold text-slate-900 dark:text-white">{rule.title}</p>
+                    <p className="text-slate-500">{rule.description}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-500">Bonus XP:</span>
+                  <input
+                    type="number"
+                    value={rule.xpBonus}
+                    onChange={(e) => {
+                      const next = [...gamConfig.achievementRules];
+                      next[idx] = { ...rule, xpBonus: Number(e.target.value) || 0 };
+                      setGamConfig({ ...gamConfig, achievementRules: next });
+                    }}
+                    className="w-20 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-mono dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="submit"
+            className="rounded-lg bg-[#28C7F7] px-5 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+          >
+            Save Gamification Settings
+          </button>
+        </form>
+      )}
+
+      {activeTab === 'resources' && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          {/* Chapter Resources */}
+          <form
+            onSubmit={handleAddChapterResource}
+            className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3"
+          >
+            <h3 className="font-display text-base font-bold flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-[#28C7F7]" />
+              <span>Chapter Study Resources</span>
+            </h3>
+            <select
+              value={resChapterId}
+              onChange={(e) => setResChapterId(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            >
+              {allChapters.map((c) => (
+                <option key={c.id} value={c.id}>
+                  Class {c.classLevel} {c.subject.toUpperCase()} · {c.title}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              required
+              placeholder="Resource title (e.g. Past Paper Diagram Checklist)"
+              value={resTitle}
+              onChange={(e) => setResTitle(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+            <textarea
+              rows={2}
+              placeholder="Concise summary or tip for students..."
+              value={resDesc}
+              onChange={(e) => setResDesc(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+            <input
+              type="url"
+              placeholder="Optional reference URL (https://...)"
+              value={resUrl}
+              onChange={(e) => setResUrl(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+            <button
+              type="submit"
+              className="rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+            >
+              Add Chapter Resource
+            </button>
+
+            <div className="space-y-2 pt-2">
+              {(overview?.chapterResources || []).map((r) => (
+                <div key={r.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 dark:border-[#1E3554] p-2.5 text-xs">
+                  <span className="truncate font-semibold">{r.title}</span>
+                  <button type="button" onClick={() => handleDeleteChapterResource(r.id)} className="text-rose-500">
+                    Delete
+                  </button>
+                </div>
+              ))}
+            </div>
+          </form>
+
+          {/* Diagram Study Notes */}
+          <form
+            onSubmit={handleAddDiagramNote}
+            className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3"
+          >
+            <h3 className="font-display text-base font-bold flex items-center gap-2">
+              <Atom className="h-4 w-4 text-[#28C7F7]" />
+              <span>Diagram Study Notes</span>
+            </h3>
+            <select
+              value={dNoteDiagramId}
+              onChange={(e) => setDNoteDiagramId(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            >
+              {allDiagrams.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.title}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              required
+              placeholder="Note heading (e.g. Board Marking Rubric)"
+              value={dNoteTitle}
+              onChange={(e) => setDNoteTitle(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+            <textarea
+              required
+              rows={3}
+              placeholder="Study note displayed in Diagram Studio..."
+              value={dNoteContent}
+              onChange={(e) => setDNoteContent(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+            <button
+              type="submit"
+              className="rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+            >
+              Publish Diagram Note
+            </button>
+
+            <div className="space-y-2 pt-2">
+              {(overview?.diagramNotes || []).map((n) => (
+                <div key={n.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 dark:border-[#1E3554] p-2.5 text-xs">
+                  <span className="truncate font-semibold">{n.title}</span>
+                  <button type="button" onClick={() => handleDeleteDiagramNote(n.id)} className="text-rose-500">
+                    Delete
+                  </button>
+                </div>
+              ))}
+            </div>
+          </form>
+        </div>
+      )}
+
+      {activeTab === 'settings' && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <form
+            onSubmit={handleSaveSettings}
+            className="lg:col-span-6 rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4"
+          >
+            <h3 className="font-display text-base font-bold">Platform Announcements &amp; Controls</h3>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Global Announcement Banner</label>
+              <input
+                type="text"
+                placeholder="e.g. BSEK Karachi Annual Model Papers updated for 2026!"
+                value={announcement}
+                onChange={(e) => setAnnouncement(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Maintenance Notice (optional)</label>
+              <input
+                type="text"
+                placeholder="Leave empty when operating normally"
+                value={maintenanceNotice}
+                onChange={(e) => setMaintenanceNotice(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+              <input type="checkbox" checked={allowUploads} onChange={(e) => setAllowUploads(e.target.checked)} />
+              <span>Allow students and educators to upload past paper PDFs</span>
+            </label>
+            <button
+              type="submit"
+              className="rounded-lg bg-[#28C7F7] px-5 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+            >
+              Save Platform Settings
+            </button>
+          </form>
+
+          {/* System Error Logs */}
+          <div className="lg:col-span-6 rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-base font-bold flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-amber-500" />
+                <span>Recent System Logs ({overview?.systemErrors?.length ?? 0})</span>
+              </h3>
+              {(overview?.systemErrors?.length ?? 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearSystemErrors}
+                  className="text-xs font-semibold text-rose-500 hover:underline"
+                >
+                  Clear Logs
+                </button>
+              )}
+            </div>
+            {!overview?.systemErrors?.length ? (
+              <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">No backend errors logged.</p>
+            ) : (
+              <div className="max-h-72 overflow-y-auto space-y-2">
+                {overview.systemErrors.map((err) => (
+                  <div
+                    key={err.id}
+                    className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs"
+                  >
+                    <p className="font-mono text-[11px] font-bold text-amber-400">
+                      {err.route} · {err.timestamp.slice(0, 19).replace('T', ' ')}
+                    </p>
+                    <p className="mt-0.5 text-slate-700 dark:text-slate-200">{err.message}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
