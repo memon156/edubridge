@@ -21,6 +21,7 @@ const PAPERS_TMP_DIR = path.resolve(UPLOAD_DIR, '.tmp');
 const TEXTBOOK_DIR = path.resolve(process.cwd(), 'uploads', 'textbooks');
 const TEXTBOOK_TMP_DIR = path.resolve(TEXTBOOK_DIR, '.tmp');
 const MAX_TEXTBOOK_PDF_BYTES = 500 * 1024 * 1024; // 500 MB
+const MAX_UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024; // Must match the browser uploader.
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -38,6 +39,7 @@ interface ChunkUploadSession {
   nextChunkIndex: number;
   receivedBytes: number;
   createdAt: number;
+  clientIp: string;
 }
 const chunkUploadSessions = new Map<string, ChunkUploadSession>();
 
@@ -386,7 +388,15 @@ function readStore(): StoreSchema {
 }
 
 function writeStore(data: StoreSchema): void {
-  fs.writeFileSync(STORE_PATH, JSON.stringify(data, null, 2), 'utf-8');
+  // Write to a sibling temp file and rename atomically so an interrupted write
+  // cannot leave store.json truncated or unreadable after a restart.
+  const tempPath = path.join(DATA_DIR, `.store-${process.pid}-${crypto.randomUUID()}.tmp`);
+  try {
+    fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), { encoding: 'utf-8', mode: 0o600 });
+    fs.renameSync(tempPath, STORE_PATH);
+  } finally {
+    if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+  }
 }
 
 function logSystemError(route: string, message: string, severity: 'warn' | 'error' = 'error'): void {
@@ -1320,8 +1330,16 @@ async function startServer() {
       res.status(413).json({ error: 'PDF size must be 500 MB or smaller.' });
       return;
     }
-    if (!Number.isInteger(chunksNum) || chunksNum < 1 || chunksNum > 250) {
-      res.status(400).json({ error: 'Invalid upload chunk count.' });
+    const expectedChunks = Math.ceil(sizeNum / MAX_UPLOAD_CHUNK_BYTES);
+    if (!Number.isInteger(chunksNum) || chunksNum !== expectedChunks || chunksNum < 1 || chunksNum > 250) {
+      res.status(400).json({ error: 'Invalid upload chunk count for the selected file size.' });
+      return;
+    }
+
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const activeUploadsForIp = Array.from(chunkUploadSessions.values()).filter((session) => session.clientIp === clientIp).length;
+    if (activeUploadsForIp >= 3) {
+      res.status(429).json({ error: 'You already have 3 active PDF uploads. Finish or cancel one before starting another.' });
       return;
     }
 
@@ -1332,7 +1350,9 @@ async function startServer() {
     const safeOriginal = baseClean.toLowerCase().endsWith('.pdf')
       ? baseClean
       : `${baseClean || (uploadTarget === 'paper' ? 'past-paper' : 'textbook')}.pdf`;
-    const uploadId = `up-${crypto.randomUUID().slice(0, 12)}`;
+    // The upload ID is a temporary bearer capability for chunk/finalize requests.
+    // Keep the full UUID entropy; a short prefix is unnecessarily guessable.
+    const uploadId = `up-${crypto.randomUUID().replace(/-/g, '')}`;
     const tempPath = path.resolve(tmpDir, `${uploadId}.part`);
     if (!tempPath.startsWith(tmpDir + path.sep)) {
       res.status(400).json({ error: 'Invalid upload session path.' });
@@ -1350,6 +1370,7 @@ async function startServer() {
       nextChunkIndex: 0,
       receivedBytes: 0,
       createdAt: Date.now(),
+      clientIp,
     });
 
     res.status(201).json({ uploadId, target: uploadTarget, maxChunkBytes: 4 * 1024 * 1024 });
@@ -1369,8 +1390,13 @@ async function startServer() {
       return;
     }
     const chunkBuf = req.body;
-    if (!Buffer.isBuffer(chunkBuf) || chunkBuf.length === 0) {
-      res.status(400).json({ error: 'Empty upload chunk.' });
+    if (!Buffer.isBuffer(chunkBuf) || chunkBuf.length === 0 || chunkBuf.length > MAX_UPLOAD_CHUNK_BYTES) {
+      res.status(400).json({ error: 'Upload chunks must be between 1 byte and 4 MB.' });
+      return;
+    }
+    const expectedChunkBytes = Math.min(MAX_UPLOAD_CHUNK_BYTES, session.totalSize - session.receivedBytes);
+    if (chunkBuf.length !== expectedChunkBytes) {
+      res.status(400).json({ error: 'Upload chunk size does not match the expected file size.' });
       return;
     }
     if (chunkIndex === 0 && (chunkBuf.length < 5 || chunkBuf.subarray(0, 5).toString('ascii') !== '%PDF-')) {
@@ -1412,6 +1438,16 @@ async function startServer() {
       res.status(400).json({ error: 'Upload is incomplete. Missing file chunks.' });
       return;
     }
+    if (session.receivedBytes !== session.totalSize || fs.statSync(session.tempPath).size !== session.totalSize) {
+      try {
+        if (fs.existsSync(session.tempPath)) fs.unlinkSync(session.tempPath);
+      } catch {
+        // ignore cleanup errors
+      }
+      chunkUploadSessions.delete(session.id);
+      res.status(400).json({ error: 'Uploaded file size does not match the declared size. Please restart the upload.' });
+      return;
+    }
 
     const destDir = session.target === 'paper' ? UPLOAD_DIR : TEXTBOOK_DIR;
     const prefix = session.target === 'paper' ? 'paper' : 'tb';
@@ -1450,13 +1486,13 @@ async function startServer() {
   const rawChunkParser = express.raw({ type: 'application/octet-stream', limit: '8mb' });
   app.post('/api/uploads/init', rateLimitUpload, handleChunkUploadInit);
   app.post('/api/uploads/chunk', rawChunkParser, handleChunkUploadPart);
-  app.post('/api/uploads/complete', handleChunkUploadComplete);
-  app.delete('/api/uploads/cancel/:uploadId', handleChunkUploadCancel);
+  app.post('/api/uploads/complete', rateLimitUpload, handleChunkUploadComplete);
+  app.delete('/api/uploads/cancel/:uploadId', rateLimitUpload, handleChunkUploadCancel);
 
   app.post('/api/textbooks/upload-init', rateLimitUpload, handleChunkUploadInit);
   app.post('/api/textbooks/upload-chunk', rawChunkParser, handleChunkUploadPart);
-  app.post('/api/textbooks/upload-complete', handleChunkUploadComplete);
-  app.delete('/api/textbooks/upload-cancel/:uploadId', handleChunkUploadCancel);
+  app.post('/api/textbooks/upload-complete', rateLimitUpload, handleChunkUploadComplete);
+  app.delete('/api/textbooks/upload-cancel/:uploadId', rateLimitUpload, handleChunkUploadCancel);
 
   // Single-request binary PDF upload endpoint (kept for smaller direct PDF uploads up to 50 MB)
   app.post(
