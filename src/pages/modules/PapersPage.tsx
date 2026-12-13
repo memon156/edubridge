@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ExternalStudyResources } from '../../components/ExternalStudyResources';
 import {
   AlertCircle,
   Bookmark,
@@ -250,6 +251,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
 
   return (
     <div className="space-y-6">
+      <ExternalStudyResources mode="papers" />
       {/* Top Toolbar */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">

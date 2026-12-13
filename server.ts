@@ -55,8 +55,13 @@ function cleanupStaleChunkSessions() {
   }
 }
 
-// Session signing secret: uses env var if set, otherwise ephemeral CSPRNG per runtime
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+// Session signing secret must remain stable across restarts in production.
+// A missing/weak production secret should fail fast instead of silently invalidating sessions.
+const configuredSessionSecret = process.env.SESSION_SECRET;
+if (process.env.NODE_ENV === 'production' && (!configuredSessionSecret || configuredSessionSecret.length < 32)) {
+  throw new Error('SESSION_SECRET must be configured with at least 32 characters in production.');
+}
+const SESSION_SECRET = configuredSessionSecret || crypto.randomBytes(32).toString('hex');
 
 const SESSION_COOKIE_NAME = 'eb_session';
 
