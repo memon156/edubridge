@@ -235,9 +235,12 @@ export async function uploadChunkedPdfFile(
     };
   } catch (err) {
     // Clean up temp server file on error or cancel
+    const cancelHeaders: Record<string, string> = {};
+    if (options?.token) cancelHeaders.Authorization = `Bearer ${options.token}`;
     fetch(`/api/uploads/cancel/${encodeURIComponent(uploadId)}`, {
       method: 'DELETE',
       credentials: 'include',
+      headers: cancelHeaders,
     }).catch(() => {});
     throw err;
   }
