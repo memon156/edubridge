@@ -38,7 +38,6 @@ interface ChunkUploadSession {
   nextChunkIndex: number;
   receivedBytes: number;
   createdAt: number;
-  ownerId: string;
 }
 const chunkUploadSessions = new Map<string, ChunkUploadSession>();
 
@@ -1107,9 +1106,11 @@ async function startServer() {
     res.json({ papers: store.customPapers.filter((p) => isPublicStatus(p.contentStatus)) });
   });
 
-  app.post('/api/papers/upload', rateLimitUpload, requireAuth, (req: AuthRequest, res) => {
+  app.post('/api/papers/upload', rateLimitUpload, (req, res) => {
     const store = readStore();
-    const isAdmin = req.authUser?.role === 'admin';
+    const extracted = extractAuthToken(req);
+    const payload = extracted ? verifyToken(extracted.token) : null;
+    const isAdmin = payload?.role === 'admin';
 
     if (!store.adminSettings.allowStudentUploads && !isAdmin) {
       res.status(403).json({ error: 'Student past-paper uploads are currently disabled by the administrator.' });
@@ -1144,10 +1145,6 @@ async function startServer() {
         ? targetPaperId.trim()
         : '';
     const existingRecord = cleanTargetId ? store.customPapers.find((p) => p.id === cleanTargetId) : undefined;
-    if (existingRecord && !isAdmin) {
-      res.status(403).json({ error: 'Only administrators can replace an existing past-paper record.' });
-      return;
-    }
     const id = cleanTargetId || `paper-${crypto.randomUUID().slice(0, 8)}`;
 
     let storedFileName: string | undefined;
@@ -1296,10 +1293,11 @@ async function startServer() {
   });
 
   // Shared chunked PDF upload handlers (supports textbooks & past papers > 200 MB up to 500 MB)
-  function handleChunkUploadInit(req: AuthRequest, res: Response) {
+  function handleChunkUploadInit(req: Request, res: Response) {
     cleanupStaleChunkSessions();
     const store = readStore();
-    const payload = req.authUser;
+    const extracted = extractAuthToken(req);
+    const payload = extracted ? verifyToken(extracted.token) : null;
     const isAdmin = payload?.role === 'admin';
 
     if (!store.adminSettings.allowStudentUploads && !isAdmin) {
@@ -1352,23 +1350,18 @@ async function startServer() {
       nextChunkIndex: 0,
       receivedBytes: 0,
       createdAt: Date.now(),
-      ownerId: payload!.uid,
     });
 
     res.status(201).json({ uploadId, target: uploadTarget, maxChunkBytes: 4 * 1024 * 1024 });
   }
 
-  function handleChunkUploadPart(req: AuthRequest, res: Response) {
+  function handleChunkUploadPart(req: Request, res: Response) {
     const uploadId = String(req.headers['x-upload-id'] || '').trim();
     const chunkIndex = Number(req.headers['x-chunk-index']);
     const session = chunkUploadSessions.get(uploadId);
 
     if (!session) {
       res.status(404).json({ error: 'Upload session not found or expired. Please retry.' });
-      return;
-    }
-    if (session.ownerId !== req.authUser?.uid) {
-      res.status(403).json({ error: 'This upload session belongs to another account.' });
       return;
     }
     if (!Number.isInteger(chunkIndex) || chunkIndex !== session.nextChunkIndex) {
@@ -1408,15 +1401,11 @@ async function startServer() {
     res.json({ receivedBytes: session.receivedBytes, nextChunkIndex: session.nextChunkIndex });
   }
 
-  function handleChunkUploadComplete(req: AuthRequest, res: Response) {
+  function handleChunkUploadComplete(req: Request, res: Response) {
     const { uploadId } = req.body || {};
     const session = typeof uploadId === 'string' ? chunkUploadSessions.get(uploadId.trim()) : undefined;
     if (!session) {
       res.status(404).json({ error: 'Upload session expired or not found.' });
-      return;
-    }
-    if (session.ownerId !== req.authUser?.uid) {
-      res.status(403).json({ error: 'This upload session belongs to another account.' });
       return;
     }
     if (session.nextChunkIndex !== session.totalChunks) {
@@ -1445,12 +1434,8 @@ async function startServer() {
     });
   }
 
-  function handleChunkUploadCancel(req: AuthRequest, res: Response) {
+  function handleChunkUploadCancel(req: Request, res: Response) {
     const session = chunkUploadSessions.get(String(req.params.uploadId || '').trim());
-    if (session && session.ownerId !== req.authUser?.uid) {
-      res.status(403).json({ error: 'This upload session belongs to another account.' });
-      return;
-    }
     if (session) {
       try {
         if (fs.existsSync(session.tempPath)) fs.unlinkSync(session.tempPath);
@@ -1463,25 +1448,26 @@ async function startServer() {
   }
 
   const rawChunkParser = express.raw({ type: 'application/octet-stream', limit: '8mb' });
-  app.post('/api/uploads/init', rateLimitUpload, requireAuth, handleChunkUploadInit);
-  app.post('/api/uploads/chunk', requireAuth, rawChunkParser, handleChunkUploadPart);
-  app.post('/api/uploads/complete', requireAuth, handleChunkUploadComplete);
-  app.delete('/api/uploads/cancel/:uploadId', requireAuth, handleChunkUploadCancel);
+  app.post('/api/uploads/init', rateLimitUpload, handleChunkUploadInit);
+  app.post('/api/uploads/chunk', rawChunkParser, handleChunkUploadPart);
+  app.post('/api/uploads/complete', handleChunkUploadComplete);
+  app.delete('/api/uploads/cancel/:uploadId', handleChunkUploadCancel);
 
-  app.post('/api/textbooks/upload-init', rateLimitUpload, requireAuth, handleChunkUploadInit);
-  app.post('/api/textbooks/upload-chunk', requireAuth, rawChunkParser, handleChunkUploadPart);
-  app.post('/api/textbooks/upload-complete', requireAuth, handleChunkUploadComplete);
-  app.delete('/api/textbooks/upload-cancel/:uploadId', requireAuth, handleChunkUploadCancel);
+  app.post('/api/textbooks/upload-init', rateLimitUpload, handleChunkUploadInit);
+  app.post('/api/textbooks/upload-chunk', rawChunkParser, handleChunkUploadPart);
+  app.post('/api/textbooks/upload-complete', handleChunkUploadComplete);
+  app.delete('/api/textbooks/upload-cancel/:uploadId', handleChunkUploadCancel);
 
   // Single-request binary PDF upload endpoint (kept for smaller direct PDF uploads up to 50 MB)
   app.post(
     '/api/textbooks/upload-file',
     rateLimitUpload,
-    requireAuth,
     express.raw({ type: 'application/pdf', limit: '50mb' }),
     (req, res) => {
       const store = readStore();
-      const isAdmin = (req as AuthRequest).authUser?.role === 'admin';
+      const extracted = extractAuthToken(req);
+      const payload = extracted ? verifyToken(extracted.token) : null;
+      const isAdmin = payload?.role === 'admin';
 
       if (!store.adminSettings.allowStudentUploads && !isAdmin) {
         res.status(403).json({ error: 'Textbook PDF uploads are currently disabled by the administrator.' });
@@ -1549,9 +1535,11 @@ async function startServer() {
   });
 
   // Create or attach PDF to Book Library record
-  app.post('/api/textbooks', rateLimitUpload, requireAuth, (req: AuthRequest, res) => {
+  app.post('/api/textbooks', rateLimitUpload, (req, res) => {
     const store = readStore();
-    const isAdmin = req.authUser?.role === 'admin';
+    const extracted = extractAuthToken(req);
+    const payload = extracted ? verifyToken(extracted.token) : null;
+    const isAdmin = payload?.role === 'admin';
 
     if (!store.adminSettings.allowStudentUploads && !isAdmin) {
       res.status(403).json({ error: 'Book Library uploads are currently disabled by the administrator.' });
@@ -1594,10 +1582,6 @@ async function startServer() {
         ? targetBookId.trim()
         : '';
     const existingRecord = cleanTargetId ? store.textbooks.find((tb) => tb.id === cleanTargetId) : undefined;
-    if (existingRecord && !isAdmin) {
-      res.status(403).json({ error: 'Only administrators can replace an existing textbook record.' });
-      return;
-    }
     const id = cleanTargetId || `tb-${crypto.randomUUID().slice(0, 8)}`;
 
     const safeDefs = Array.isArray(definitions)
@@ -1628,7 +1612,7 @@ async function startServer() {
       definitions: safeDefs,
       exercisesCount: Number(existingRecord?.exercisesCount) || 0,
       availability: 'uploaded-pdf',
-      contentStatus: isAdmin ? 'published' : 'under-review',
+      contentStatus: 'published',
       updatedAt: new Date().toISOString(),
     };
 

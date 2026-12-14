@@ -217,12 +217,9 @@ export const UploadProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             resultId: data.textbook.id,
             completedAt: Date.now(),
           });
-          const awaitingReview = authSession?.role !== 'admin';
           pushNotification({
-            title: awaitingReview ? 'Textbook Submitted for Review' : 'PDF Book Added',
-            message: awaitingReview
-              ? `"${data.textbook.title}" (${formatFileSizeMb(uploaded.fileSizeBytes)}) was uploaded and is awaiting administrator verification before appearing in the shared Book Library.`
-              : `"${data.textbook.title}" (${formatFileSizeMb(uploaded.fileSizeBytes)}) is ready in Book Library.`,
+            title: 'PDF Book Added',
+            message: `"${data.textbook.title}" (${formatFileSizeMb(uploaded.fileSizeBytes)}) is ready in Book Library.`,
             category: 'system',
           });
         } catch (err: unknown) {

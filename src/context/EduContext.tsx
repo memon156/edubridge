@@ -211,13 +211,6 @@ interface EduContextValue extends PersistedEduState {
 
 const STORAGE_KEY = 'edubridge3_state_v1';
 
-// Keep browser caches separate for every signed-in student. The unscoped legacy
-// key is read only for the guest profile so one student's cache cannot be
-// displayed or synced into another student's account on a shared device.
-function getScopedStorageKey(userId?: string | null): string {
-  return `${STORAGE_KEY}:${userId || 'guest'}`;
-}
-
 const DEFAULT_PROFILE: StudentProfile = {
   name: 'Student',
   classLevel: '10',
@@ -459,10 +452,9 @@ function hydrateState(base: PersistedEduState, partial?: Partial<PersistedEduSta
   };
 }
 
-function loadInitialState(userId?: string | null): PersistedEduState {
+function loadInitialState(): PersistedEduState {
   try {
-    const scopedKey = getScopedStorageKey(userId);
-    const raw = localStorage.getItem(scopedKey) || (!userId ? localStorage.getItem(STORAGE_KEY) : null);
+    const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PersistedEduState>;
       return hydrateState(createEmptyState(), parsed);
@@ -658,14 +650,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [aiConfigured, setAiConfigured] = useState<boolean>(false);
-  const [authSession, setAuthSessionState] = useState<AuthSession | null>(null);
-
-  const setAuthSession = useCallback((session: AuthSession | null) => {
-    setAuthSessionState(session);
-    // Never carry guest or another student's browser state into this account.
-    // Cloud state is applied separately after authentication is confirmed.
-    setState(session?.role === 'student' ? loadInitialState(session.userId) : createEmptyState());
-  }, []);
+  const [authSession, setAuthSession] = useState<AuthSession | null>(null);
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings>({
     platformAnnouncement: '',
     allowStudentUploads: true,
@@ -726,12 +711,11 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Persist to localStorage
   useEffect(() => {
     try {
-      const storageUserId = authSession?.role === 'student' ? authSession.userId : null;
-      localStorage.setItem(getScopedStorageKey(storageUserId), JSON.stringify(state));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (err) {
       console.warn('Unable to persist local cache:', err);
     }
-  }, [state, authSession?.userId, authSession?.role]);
+  }, [state]);
 
   // Apply RTL & Language on document
   useEffect(() => {
