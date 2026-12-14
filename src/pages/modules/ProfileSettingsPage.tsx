@@ -1,7 +1,15 @@
-import React, { useState } from 'react';
-import { Cloud, KeyRound, Languages, Lock, LogOut, Moon, RefreshCw, Sun, UserCheck } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Cloud, Database, HardDriveDownload, Languages, LogIn, LogOut, Moon, RefreshCw, ShieldCheck, Sun, Trash2, UserCheck, Wifi } from 'lucide-react';
 import { useEdu } from '../../context/EduContext';
 import type { BoardName, ClassLevel } from '../../types/edu';
+import {
+  clearAllOfflineCachedPdfs,
+  isLowBandwidthMode,
+  listOfflineCachedPdfs,
+  removePdfFromOfflineCache,
+  setLowBandwidthMode,
+  type CachedPdfEntry,
+} from '../../utils/offlineCache';
 
 export const ProfileSettingsPage: React.FC = () => {
   const {
@@ -13,7 +21,7 @@ export const ProfileSettingsPage: React.FC = () => {
     darkMode,
     toggleDarkMode,
     authSession,
-    setAuthSession,
+    signInWithGoogleAccount,
     signOut,
     syncFromCloud,
     syncStatus,
@@ -27,21 +35,19 @@ export const ProfileSettingsPage: React.FC = () => {
   const [dailyGoalMinutes, setDailyGoalMinutes] = useState(profile.dailyGoalMinutes);
   const [profileSaved, setProfileSaved] = useState(false);
 
-  // Student Account Auth & Recovery
-  const [authMode, setAuthMode] = useState<'login' | 'register' | 'recover'>('login');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [recoveryPin, setRecoveryPin] = useState('');
-  const [newPassword, setNewPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [lowBandwidth, setLowBandwidth] = useState<boolean>(() => isLowBandwidthMode());
+  const [cachedPdfs, setCachedPdfs] = useState<CachedPdfEntry[]>([]);
 
-  // Signed-in Security Settings
-  const [securityPanel, setSecurityPanel] = useState<'none' | 'password' | 'pin'>('none');
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [securityInput, setSecurityInput] = useState('');
-  const [securityFeedback, setSecurityFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [securityBusy, setSecurityBusy] = useState(false);
+  async function refreshCachedList() {
+    const entries = await listOfflineCachedPdfs();
+    setCachedPdfs(entries);
+  }
+
+  useEffect(() => {
+    void refreshCachedList();
+  }, []);
 
   function saveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -56,142 +62,21 @@ export const ProfileSettingsPage: React.FC = () => {
     setTimeout(() => setProfileSaved(false), 2000);
   }
 
-  async function handleAuth(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleGoogleSignIn() {
     setAuthError('');
     setAuthLoading(true);
     try {
-      if (authMode === 'recover') {
-        const res = await fetch('/api/auth/recover-password', {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'EduBridge',
-          },
-          body: JSON.stringify({ email, recoveryPin, newPassword }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setAuthError(data.error || 'Unable to reset password.');
-          setAuthLoading(false);
-          return;
-        }
-        setAuthSession({
-          token: data.token,
-          userId: data.user.id,
-          email: data.user.email,
-          name: data.user.name,
-          role: data.user.role,
-          hasRecoveryPin: Boolean(data.user.hasRecoveryPin),
-        });
-        await syncFromCloud(data.token);
-        pushNotification({
-          title: 'Password Reset & Synced',
-          message: `Password updated for ${data.user.email}. Your study workspace has been restored.`,
-          category: 'system',
-        });
-        setPassword('');
-        setRecoveryPin('');
-        setNewPassword('');
-        setAuthLoading(false);
-        return;
-      }
-
-      const endpoint = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
-      const bodyPayload =
-        authMode === 'register'
-          ? {
-              email,
-              password,
-              name,
-              classLevel,
-              board,
-              ...(recoveryPin.trim() ? { recoveryPin: recoveryPin.trim() } : {}),
-            }
-          : { email, password };
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'EduBridge',
-        },
-        body: JSON.stringify(bodyPayload),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setAuthError(data.error || 'Authentication failed.');
-        setAuthLoading(false);
-        return;
-      }
-      setAuthSession({
-        token: data.token,
-        userId: data.user.id,
-        email: data.user.email,
-        name: data.user.name,
-        role: data.user.role,
-        hasRecoveryPin: Boolean(data.user.hasRecoveryPin),
-      });
-      if (authMode === 'login') {
-        await syncFromCloud(data.token);
-      }
+      await signInWithGoogleAccount();
       pushNotification({
-        title: authMode === 'register' ? 'Account Created' : 'Signed In & Synced',
-        message: `Connected as ${data.user.email}. Automatic session sync is active.`,
+        title: 'Signed In & Synced',
+        message: 'Connected with Google. Your workspace notes, tasks, and quiz history sync automatically.',
         category: 'system',
       });
-      setPassword('');
-      setRecoveryPin('');
-    } catch {
-      setAuthError('Unable to reach server for authentication.');
+    } catch (err: unknown) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to sign in with Google right now.');
+    } finally {
+      setAuthLoading(false);
     }
-    setAuthLoading(false);
-  }
-
-  async function handleSecurityUpdate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!authSession) return;
-    setSecurityBusy(true);
-    setSecurityFeedback(null);
-    try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'EduBridge',
-      };
-      if (authSession.token) headers.Authorization = `Bearer ${authSession.token}`;
-
-      const isPasswordChange = securityPanel === 'password';
-      const endpoint = isPasswordChange ? '/api/auth/change-password' : '/api/auth/recovery-pin';
-      const payload = isPasswordChange
-        ? { currentPassword, newPassword: securityInput }
-        : { currentPassword, recoveryPin: securityInput };
-
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        credentials: 'include',
-        headers,
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setSecurityFeedback({ type: 'err', text: data.error || 'Update failed.' });
-        setSecurityBusy(false);
-        return;
-      }
-      if (!isPasswordChange) {
-        setAuthSession({ ...authSession, hasRecoveryPin: true });
-      }
-      setSecurityFeedback({
-        type: 'ok',
-        text: isPasswordChange ? 'Password updated successfully.' : 'Recovery PIN saved.',
-      });
-      setCurrentPassword('');
-      setSecurityInput('');
-    } catch {
-      setSecurityFeedback({ type: 'err', text: 'Unable to reach server.' });
-    }
-    setSecurityBusy(false);
   }
 
   return (
@@ -289,13 +174,13 @@ export const ProfileSettingsPage: React.FC = () => {
         </div>
       </form>
 
-      {/* Account & Server Sync */}
+      {/* Account & Cloud Sync */}
       <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Cloud className="h-5 w-5 text-[#28C7F7]" />
             <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-              Student Account & Sync
+              Student Account &amp; Cloud Sync
             </h3>
           </div>
           <span className="text-[11px] font-semibold text-slate-500 dark:text-[#A8B7CA]">
@@ -303,7 +188,7 @@ export const ProfileSettingsPage: React.FC = () => {
               ? syncStatus === 'syncing'
                 ? 'Syncing...'
                 : syncStatus === 'synced'
-                ? 'Server Synced'
+                ? 'Cloud Synced'
                 : 'Local Offline Cache'
               : 'Local Offline Cache'}
           </span>
@@ -317,45 +202,18 @@ export const ProfileSettingsPage: React.FC = () => {
                 <span>Signed in as {authSession.email}</span>
               </p>
               <p className="text-xs text-emerald-700 dark:text-emerald-200">
-                Notes, saved papers, quiz results, and study tasks sync to your EduBridge server account and remain cached locally offline.
-              </p>
-              <p className="text-[11px] text-emerald-700/90 dark:text-emerald-300/90 pt-1">
-                Recovery PIN: {authSession.hasRecoveryPin ? 'Configured' : 'Not set yet'}
+                Notes, saved papers, quiz results, study planner tasks, and AI tutor threads sync automatically to cloud storage and remain cached offline.
               </p>
             </div>
 
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => syncFromCloud(authSession.token)}
+                onClick={() => syncFromCloud()}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>Sync Now</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSecurityPanel(securityPanel === 'password' ? 'none' : 'password');
-                  setSecurityFeedback(null);
-                  setSecurityInput('');
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                <Lock className="h-3.5 w-3.5" />
-                <span>Change Password</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSecurityPanel(securityPanel === 'pin' ? 'none' : 'pin');
-                  setSecurityFeedback(null);
-                  setSecurityInput('');
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                <KeyRound className="h-3.5 w-3.5" />
-                <span>{authSession.hasRecoveryPin ? 'Update Recovery PIN' : 'Set Recovery PIN'}</span>
               </button>
               <button
                 type="button"
@@ -366,176 +224,117 @@ export const ProfileSettingsPage: React.FC = () => {
                 <span>{t('signOut')}</span>
               </button>
             </div>
-
-            {securityPanel !== 'none' && (
-              <form
-                onSubmit={handleSecurityUpdate}
-                className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-[#1E3554] dark:bg-[#0D1B2D] space-y-3"
-              >
-                <p className="text-xs font-bold text-slate-900 dark:text-white">
-                  {securityPanel === 'password' ? 'Update Account Password' : 'Configure Account Recovery PIN'}
-                </p>
-                <div>
-                  <label className="block text-[11px] font-medium mb-1">Current Password</label>
-                  <input
-                    type="password"
-                    required
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium mb-1">
-                    {securityPanel === 'password' ? 'New Password (min 6 chars)' : 'Recovery PIN (min 4 chars)'}
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={securityPanel === 'password' ? 6 : 4}
-                    value={securityInput}
-                    onChange={(e) => setSecurityInput(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
-                  />
-                </div>
-                {securityFeedback && (
-                  <p className={`text-xs font-medium ${securityFeedback.type === 'ok' ? 'text-emerald-500' : 'text-rose-500'}`}>
-                    {securityFeedback.text}
-                  </p>
-                )}
-                <button
-                  type="submit"
-                  disabled={securityBusy}
-                  className="rounded-lg bg-[#28C7F7] px-4 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] disabled:opacity-60"
-                >
-                  {securityBusy ? 'Saving...' : 'Save Security Setting'}
-                </button>
-              </form>
-            )}
           </div>
         ) : (
-          <form onSubmit={handleAuth} className="space-y-3">
-            <div className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('login');
-                  setAuthError('');
-                }}
-                className={`flex-1 rounded-md py-1.5 text-xs font-bold ${
-                  authMode === 'login' ? 'bg-white text-slate-900 shadow-sm dark:bg-[#28C7F7] dark:text-[#07111F]' : 'text-slate-500'
-                }`}
-              >
-                {t('signIn')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('register');
-                  setAuthError('');
-                }}
-                className={`flex-1 rounded-md py-1.5 text-xs font-bold ${
-                  authMode === 'register' ? 'bg-white text-slate-900 shadow-sm dark:bg-[#28C7F7] dark:text-[#07111F]' : 'text-slate-500'
-                }`}
-              >
-                {t('register')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('recover');
-                  setAuthError('');
-                }}
-                className={`flex-1 rounded-md py-1.5 text-xs font-bold ${
-                  authMode === 'recover' ? 'bg-white text-slate-900 shadow-sm dark:bg-[#28C7F7] dark:text-[#07111F]' : 'text-slate-500'
-                }`}
-              >
-                Reset
-              </button>
+          <div className="space-y-4">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-[#1E3554] dark:bg-[#0D1B2D] space-y-2 text-xs text-slate-600 dark:text-[#A8B7CA]">
+              <p className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <ShieldCheck className="h-4 w-4 text-[#28C7F7]" />
+                <span>Sync across mobile and desktop</span>
+              </p>
+              <p className="leading-relaxed">
+                You can study right away offline, or sign in with Google to back up your notes, completed chapters, and quiz analytics to the cloud.
+              </p>
             </div>
-
-            <div>
-              <label className="block text-xs font-medium mb-1">Email</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
-              />
-            </div>
-
-            {authMode !== 'recover' ? (
-              <div>
-                <label className="block text-xs font-medium mb-1">Password (min 6 characters)</label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
-                />
-              </div>
-            ) : (
-              <>
-                <div>
-                  <label className="block text-xs font-medium mb-1">Recovery PIN (min 4 characters)</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={4}
-                    value={recoveryPin}
-                    onChange={(e) => setRecoveryPin(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-1">New Password (min 6 characters)</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
-                  />
-                </div>
-              </>
-            )}
-
-            {authMode === 'register' && (
-              <div>
-                <label className="block text-xs font-medium mb-1">
-                  Recovery PIN <span className="text-slate-400">(optional, min 4 chars)</span>
-                </label>
-                <input
-                  type="password"
-                  minLength={4}
-                  value={recoveryPin}
-                  onChange={(e) => setRecoveryPin(e.target.value)}
-                  placeholder="Used for password reset"
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
-                />
-              </div>
-            )}
 
             {authError && <p className="text-xs text-rose-500">{authError}</p>}
 
             <button
-              type="submit"
+              type="button"
               disabled={authLoading}
-              className="w-full rounded-lg bg-[#28C7F7] py-2.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] disabled:opacity-60"
+              onClick={handleGoogleSignIn}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#28C7F7] py-2.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] disabled:opacity-60"
             >
-              {authLoading
-                ? 'Processing...'
-                : authMode === 'login'
-                ? t('signIn')
-                : authMode === 'register'
-                ? t('register')
-                : 'Reset Password'}
+              <LogIn className="h-4 w-4" />
+              <span>{authLoading ? 'Connecting Google Account...' : 'Sign In with Google'}</span>
             </button>
-          </form>
+          </div>
+        )}
+      </div>
+
+      {/* Low-Bandwidth Delivery & Offline PDF Cache Manager */}
+      <div className="lg:col-span-12 rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <HardDriveDownload className="h-5 w-5 text-[#28C7F7] shrink-0 mt-0.5" />
+            <div>
+              <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                Low-Bandwidth PDF Delivery &amp; Offline Storage
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">
+                Save textbooks and past papers for offline reading, or cap streaming chunks to 512 KB on slower mobile connections.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !lowBandwidth;
+                setLowBandwidthMode(next);
+                setLowBandwidth(next);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                lowBandwidth
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Wifi className="h-3.5 w-3.5" />
+              <span>{lowBandwidth ? 'Low-Bandwidth Mode: ON (512 KB chunks)' : 'Low-Bandwidth Mode: OFF'}</span>
+            </button>
+
+            {cachedPdfs.length > 0 && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await clearAllOfflineCachedPdfs();
+                  await refreshCachedList();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Clear All ({cachedPdfs.length})</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {cachedPdfs.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 p-4 text-xs text-slate-500 dark:text-[#A8B7CA] flex items-center gap-2">
+            <Database className="h-4 w-4 shrink-0" />
+            <span>No PDFs saved in offline browser cache yet. Click &quot;Save Offline&quot; on any PDF in Textbooks Library or Past Papers.</span>
+          </div>
+        ) : (
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {cachedPdfs.map((item) => (
+              <div
+                key={item.url}
+                className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0D1B2D] p-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-slate-900 dark:text-white truncate">
+                    {decodeURIComponent(item.url.split('/').pop() || item.url)}
+                  </p>
+                  <p className="text-[11px] font-mono text-slate-500">
+                    {(item.sizeBytes / (1024 * 1024)).toFixed(2)} MB · Cached Offline
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await removePdfFromOfflineCache(item.url);
+                    await refreshCachedList();
+                  }}
+                  aria-label="Remove cached PDF"
+                  className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-500/10 shrink-0"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </div>

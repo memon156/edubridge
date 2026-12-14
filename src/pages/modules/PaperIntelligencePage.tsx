@@ -1,18 +1,27 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Sparkles } from 'lucide-react';
+import { AlertTriangle, BookCheck, FileSpreadsheet, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useEdu } from '../../context/EduContext';
 import { PAPER_INTELLIGENCE_DATASETS } from '../../data/intelligence';
+import { getSubjectTos } from '../../data/syllabusTos';
 import type { ClassLevel, SubjectId } from '../../types/edu';
 
 export const PaperIntelligencePage: React.FC = () => {
-  const { t, allPapers } = useEdu();
+  const { t, allPapers, allChapters } = useEdu();
   const navigate = useNavigate();
   const [classLevel, setClassLevel] = useState<ClassLevel>('10');
   const [subject, setSubject] = useState<SubjectId>('biology');
   const [aiAdvice, setAiAdvice] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
+
+  const tosBlueprint = useMemo(() => getSubjectTos(classLevel, subject), [classLevel, subject]);
+
+  const chapterMap = useMemo(() => {
+    const map = new Map<string, string>();
+    allChapters.forEach((ch) => map.set(ch.id, `Ch ${ch.number}: ${ch.title}`));
+    return map;
+  }, [allChapters]);
 
   const dataset = useMemo(() => {
     return (
@@ -104,6 +113,12 @@ export const PaperIntelligencePage: React.FC = () => {
             <option value="physics">{t('physics')}</option>
             <option value="chemistry">{t('chemistry')}</option>
             <option value="mathematics">{t('mathematics')}</option>
+            <option value="computer-science">{t('computer-science')}</option>
+            <option value="english">{t('english')}</option>
+            <option value="urdu">{t('urdu')}</option>
+            <option value="sindhi">{t('sindhi')}</option>
+            <option value="islamiat">{t('islamiat')}</option>
+            <option value="pakistan-studies">{t('pakistan-studies')}</option>
           </select>
 
           <button
@@ -115,6 +130,86 @@ export const PaperIntelligencePage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Verified Sindh Board Table of Specifications (ToS) Section */}
+      {tosBlueprint && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                <BookCheck className="h-3.5 w-3.5" />
+                <span>Sindh Board Table of Specifications (ToS)</span>
+              </p>
+              <h3 className="font-display text-base font-bold text-slate-900 dark:text-white mt-0.5">
+                Class {tosBlueprint.classLevel} {t(tosBlueprint.subject)} — {tosBlueprint.boardAuthority}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{tosBlueprint.verificationNote}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+              <span className="rounded-lg bg-slate-100 dark:bg-slate-900 px-3 py-1.5 font-bold text-slate-900 dark:text-white">
+                Theory: {tosBlueprint.theoryMarks}
+              </span>
+              {tosBlueprint.practicalMarks > 0 && (
+                <span className="rounded-lg bg-slate-100 dark:bg-slate-900 px-3 py-1.5 font-bold text-slate-900 dark:text-white">
+                  Practical: {tosBlueprint.practicalMarks}
+                </span>
+              )}
+              <span className="rounded-lg bg-emerald-500/15 px-3 py-1.5 font-bold text-emerald-700 dark:text-emerald-300">
+                Total: {tosBlueprint.totalMarks} Marks
+              </span>
+            </div>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-4 text-xs">
+            {[tosBlueprint.sectionA, tosBlueprint.sectionB, tosBlueprint.sectionC].map((sec) => (
+              <div key={sec.title} className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-1">
+                <p className="font-bold text-slate-900 dark:text-white">{sec.title}</p>
+                <p className="font-mono font-bold text-sky-600 dark:text-[#28C7F7]">{sec.marks} Marks ({sec.pct}%)</p>
+                <p className="text-slate-600 dark:text-slate-300">{sec.detail}</p>
+              </div>
+            ))}
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+              <p className="font-bold text-slate-900 dark:text-white flex items-center gap-1">
+                <FileSpreadsheet className="h-3.5 w-3.5 text-sky-500" />
+                <span>SLO Cognitive Domains</span>
+              </p>
+              <div className="space-y-1 text-slate-600 dark:text-slate-300">
+                <div className="flex justify-between"><span>Knowledge</span><span className="font-mono font-bold">{tosBlueprint.sloDomains.knowledgePct}%</span></div>
+                <div className="flex justify-between"><span>Understanding</span><span className="font-mono font-bold">{tosBlueprint.sloDomains.understandingPct}%</span></div>
+                <div className="flex justify-between"><span>Application</span><span className="font-mono font-bold">{tosBlueprint.sloDomains.applicationPct}%</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-start text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                  <th className="py-2 pe-3 font-semibold text-start">Chapter / Unit</th>
+                  <th className="py-2 px-3 font-semibold text-start">Est. Marks</th>
+                  <th className="py-2 px-3 font-semibold text-start">Weightage</th>
+                  <th className="py-2 px-3 font-semibold text-start">SLO Focus</th>
+                  <th className="py-2 ps-3 font-semibold text-start">High-Yield Question Formats</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tosBlueprint.chapterWeights.map((row) => (
+                  <tr key={row.chapterId} className="border-b border-slate-100 dark:border-slate-800/60">
+                    <td className="py-2.5 pe-3 font-semibold text-slate-900 dark:text-white">
+                      {chapterMap.get(row.chapterId) || row.chapterId}
+                      {row.boardNote && <span className="block text-[11px] font-normal text-slate-500">{row.boardNote}</span>}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono font-bold text-sky-600 dark:text-[#28C7F7]">{row.approxMarks}</td>
+                    <td className="py-2.5 px-3 font-mono">{row.weightagePct}%</td>
+                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">{row.sloFocus.join(', ')}</td>
+                    <td className="py-2.5 ps-3 text-slate-600 dark:text-slate-300">{row.highYieldTypes.join(' · ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Charts Row */}
       <div className="grid gap-6 lg:grid-cols-12">

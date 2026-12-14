@@ -28,8 +28,8 @@ export const DiagramStudioPage: React.FC = () => {
   );
 
   const activeDiagram = useMemo(
-    () => allDiagrams.find((d) => d.id === selectedId) || allDiagrams[0],
-    [allDiagrams, selectedId]
+    () => filtered.find((d) => d.id === selectedId) || filtered[0] || allDiagrams[0],
+    [allDiagrams, filtered, selectedId]
   );
 
   const activeAdminNotes = useMemo(
@@ -159,11 +159,15 @@ export const DiagramStudioPage: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900">
-          {(['all', 'biology', 'physics', 'chemistry', 'mathematics'] as const).map((sub) => (
+          {(['all', 'biology', 'physics', 'chemistry', 'mathematics', 'computer-science'] as const).map((sub) => (
             <button
               key={sub}
               type="button"
-              onClick={() => setSubjectFilter(sub)}
+              onClick={() => {
+                setSubjectFilter(sub);
+                const firstMatch = allDiagrams.find((d) => sub === 'all' || d.subject === sub);
+                if (firstMatch) selectDiagram(firstMatch.id);
+              }}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold capitalize ${
                 subjectFilter === sub
                   ? 'bg-white text-slate-900 shadow-sm dark:bg-[#28C7F7] dark:text-[#07111F]'

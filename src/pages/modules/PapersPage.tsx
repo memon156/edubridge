@@ -7,10 +7,14 @@ import {
   ExternalLink,
   Eye,
   FileUp,
+  HardDriveDownload,
   Link2,
+  LogIn,
   Search,
   ShieldCheck,
+  Trash2,
   Upload,
+  Wifi,
   X,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
@@ -26,6 +30,16 @@ import type {
   PastPaper,
   SubjectId,
 } from '../../types/edu';
+import {
+  cachePdfOffline,
+  getPdfDeliveryUrl,
+  isLowBandwidthMode,
+  isPdfCachedOffline,
+  isSameOriginPdfUrl,
+  normalizeCacheUrl,
+  removePdfFromOfflineCache,
+  setLowBandwidthMode,
+} from '../../utils/offlineCache';
 import { formatFileSizeMb, isValidPdfSelection } from '../../utils/uploadTextbookPdf';
 
 const VERIFICATION_LABEL: Record<PaperVerificationStatus, string> = {
@@ -46,6 +60,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
     toggleSavePaper,
     recordRecentOpened,
     authSession,
+    signInWithGoogleAccount,
   } = useEdu();
   const { uploads, startPaperUpload, cancelUpload } = useUploads();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -56,12 +71,18 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
   const [boardFilter, setBoardFilter] = useState<'all' | BoardName>('all');
   const [languageFilter, setLanguageFilter] = useState<'all' | MediumLanguage>('all');
   const [yearFilter, setYearFilter] = useState<'all' | string>('all');
+  const [eraFilter, setEraFilter] = useState<'all' | '2024-2026' | '2020-2023' | '2015-2019' | '2010-2014'>('all');
   const [solutionFilter, setSolutionFilter] = useState<'all' | 'Solved' | 'Unsolved' | 'Marking Scheme'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | PaperVerificationStatus>('all');
   const [groupByYear, setGroupByYear] = useState(false);
-  const [sortBy, setSortBy] = useState<'newest' | 'year-desc' | 'title'>('newest');
+  const [sortBy, setSortBy] = useState<'newest' | 'year-desc' | 'title'>('year-desc');
   const [page, setPage] = useState(1);
-  const pageSize = 6;
+  const pageSize = 8;
+
+  const [lowBandwidth, setLowBandwidth] = useState<boolean>(() => isLowBandwidthMode());
+  const [cachedUrls, setCachedUrls] = useState<Record<string, boolean>>({});
+  const [cachingUrl, setCachingUrl] = useState<string | null>(null);
+  const [cacheNotice, setCacheNotice] = useState('');
 
   const [previewPaper, setPreviewPaper] = useState<PastPaper | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -113,6 +134,47 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
     }
   }, [activeJob]);
 
+  useEffect(() => {
+    let mounted = true;
+    const sameOriginUrls = allPapers
+      .map((p) => p.url)
+      .filter((u): u is string => Boolean(u && isSameOriginPdfUrl(u)));
+    Promise.all(
+      sameOriginUrls.map(async (u) => [normalizeCacheUrl(u), await isPdfCachedOffline(u)] as const)
+    ).then((pairs) => {
+      if (!mounted) return;
+      const map: Record<string, boolean> = {};
+      for (const [k, v] of pairs) map[k] = v;
+      setCachedUrls(map);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [allPapers]);
+
+  async function handleToggleOfflinePdf(rawUrl: string) {
+    if (!isSameOriginPdfUrl(rawUrl) || cachingUrl) return;
+    const norm = normalizeCacheUrl(rawUrl);
+    if (cachedUrls[norm]) {
+      await removePdfFromOfflineCache(rawUrl);
+      setCachedUrls((prev) => ({ ...prev, [norm]: false }));
+      setCacheNotice('Removed offline PDF copy.');
+      window.setTimeout(() => setCacheNotice(''), 2200);
+      return;
+    }
+    setCachingUrl(norm);
+    const res = await cachePdfOffline(rawUrl);
+    setCachingUrl(null);
+    if (res.ok) {
+      setCachedUrls((prev) => ({ ...prev, [norm]: true }));
+      setCacheNotice('PDF saved for offline access.');
+      window.setTimeout(() => setCacheNotice(''), 2200);
+    } else {
+      setCacheNotice(res.error || 'Could not cache PDF offline.');
+      window.setTimeout(() => setCacheNotice(''), 2600);
+    }
+  }
+
   const availableYears = useMemo(
     () => Array.from(new Set(allPapers.map((p) => String(p.year)))).sort((a, b) => Number(b) - Number(a)),
     [allPapers]
@@ -127,6 +189,10 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
       if (boardFilter !== 'all' && p.board !== boardFilter) return false;
       if (languageFilter !== 'all' && (p.language || 'English') !== languageFilter) return false;
       if (yearFilter !== 'all' && String(p.year) !== yearFilter) return false;
+      if (eraFilter === '2024-2026' && (p.year < 2024 || p.year > 2026)) return false;
+      if (eraFilter === '2020-2023' && (p.year < 2020 || p.year > 2023)) return false;
+      if (eraFilter === '2015-2019' && (p.year < 2015 || p.year > 2019)) return false;
+      if (eraFilter === '2010-2014' && (p.year < 2010 || p.year > 2014)) return false;
       if (solutionFilter !== 'all' && (p.solutionStatus || 'Unsolved') !== solutionFilter) return false;
       if (statusFilter !== 'all' && p.verificationStatus !== statusFilter) return false;
       if (q) {
@@ -148,6 +214,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
     boardFilter,
     languageFilter,
     yearFilter,
+    eraFilter,
     solutionFilter,
     statusFilter,
     search,
@@ -263,7 +330,23 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
               Official model papers, practice sets, and independent archives are clearly labeled. Upload your own Class 9 &amp; 10 past paper PDFs (up to 500 MB) in the background.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !lowBandwidth;
+                setLowBandwidth(next);
+                setLowBandwidthMode(next);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-nowrap shrink-0 ${
+                lowBandwidth
+                  ? 'border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  : 'border-slate-200 dark:border-[#1E3554] text-slate-600 dark:text-[#A8B7CA]'
+              }`}
+            >
+              <Wifi className="h-3.5 w-3.5" />
+              <span>{lowBandwidth ? 'Low-Bandwidth: On' : 'Low-Bandwidth PDF'}</span>
+            </button>
             {platformSettings.allowStudentUploads ? (
               <button
                 type="button"
@@ -278,6 +361,9 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
             )}
           </div>
         </div>
+        {cacheNotice && (
+          <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">{cacheNotice}</p>
+        )}
 
         <div className="grid gap-3 md:grid-cols-6">
           <div className="relative md:col-span-2">
@@ -410,6 +496,40 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
           </button>
         </div>
 
+        {/* 2010–Present Era Quick Filters + Verification Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: 'all', label: '2010–Present Archive' },
+                { id: '2024-2026', label: '2024–2026' },
+                { id: '2020-2023', label: '2020–2023' },
+                { id: '2015-2019', label: '2015–2019' },
+                { id: '2010-2014', label: '2010–2014' },
+              ] as const
+            ).map((era) => (
+              <button
+                key={era.id}
+                type="button"
+                onClick={() => {
+                  setEraFilter(era.id);
+                  setPage(1);
+                }}
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  eraFilter === era.id
+                    ? 'bg-sky-500/20 text-sky-700 border border-sky-500/40 dark:text-[#28C7F7]'
+                    : 'border border-slate-200 dark:border-[#1E3554] text-slate-600 dark:text-[#A8B7CA]'
+                }`}
+              >
+                {era.label}
+              </button>
+            ))}
+          </div>
+          <span className="font-mono text-xs text-slate-500 dark:text-[#A8B7CA] tabular-nums">
+            {filteredPapers.length} papers matching
+          </span>
+        </div>
+
         {/* Verification filter tabs */}
         <div className="flex flex-wrap items-center gap-1.5">
           {(
@@ -459,6 +579,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
             setBoardFilter('all');
             setLanguageFilter('all');
             setYearFilter('all');
+            setEraFilter('all');
             setSolutionFilter('all');
             setStatusFilter('all');
           }}
@@ -616,57 +737,76 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                     {paper.fileSizeBytes ? ` · ${formatFileSizeMb(paper.fileSizeBytes)}` : ''}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPreviewPaper(paper);
-                        recordRecentOpened({
-                          id: paper.id,
-                          type: 'paper',
-                          title: paper.title,
-                          subtitle: `${paper.board} · Class ${paper.classLevel}`,
-                          route: '/app/papers',
-                        });
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#0D1B2D] whitespace-nowrap"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                      <span>{t('viewPaper')}</span>
-                    </button>
-                    {platformSettings.allowStudentUploads && !isDirectPdf && (
                       <button
                         type="button"
-                        onClick={() => openUploadModal(paper)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:border-[#28C7F7] whitespace-nowrap"
+                        onClick={() => {
+                          setPreviewPaper(paper);
+                          recordRecentOpened({
+                            id: paper.id,
+                            type: 'paper',
+                            title: paper.title,
+                            subtitle: `${paper.board} · Class ${paper.classLevel}`,
+                            route: '/app/papers',
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#0D1B2D] whitespace-nowrap"
                       >
-                        <Upload className="h-3.5 w-3.5" />
-                        <span>Upload PDF</span>
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>{t('viewPaper')}</span>
                       </button>
-                    )}
-                    {downloadHref && (
-                      <a
-                        href={downloadHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        download={paper.fileName || undefined}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] whitespace-nowrap"
-                      >
-                        {isDirectPdf ? (
-                          <>
-                            <Download className="h-3.5 w-3.5" />
-                            <span>{t('downloadPdf')}</span>
-                          </>
-                        ) : (
-                          <>
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            <span>Open Portal</span>
-                          </>
-                        )}
-                      </a>
-                    )}
+                      {paper.url && isSameOriginPdfUrl(paper.url) && (() => {
+                        const norm = normalizeCacheUrl(paper.url);
+                        const isCached = Boolean(cachedUrls[norm]);
+                        return (
+                          <button
+                            type="button"
+                            disabled={cachingUrl === norm}
+                            onClick={() => void handleToggleOfflinePdf(paper.url!)}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
+                              isCached
+                                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : 'border-slate-200 dark:border-[#1E3554] text-slate-700 dark:text-[#F8FAFC]'
+                            }`}
+                          >
+                            {isCached ? <Trash2 className="h-3.5 w-3.5" /> : <HardDriveDownload className="h-3.5 w-3.5" />}
+                            <span>{cachingUrl === norm ? 'Saving...' : isCached ? 'Offline' : 'Save Offline'}</span>
+                          </button>
+                        );
+                      })()}
+                      {platformSettings.allowStudentUploads && !isDirectPdf && (
+                        <button
+                          type="button"
+                          onClick={() => openUploadModal(paper)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:border-[#28C7F7] whitespace-nowrap"
+                        >
+                          <Upload className="h-3.5 w-3.5" />
+                          <span>Upload PDF</span>
+                        </button>
+                      )}
+                      {downloadHref && (
+                        <a
+                          href={getPdfDeliveryUrl(downloadHref, lowBandwidth)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          download={paper.fileName || undefined}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] whitespace-nowrap"
+                        >
+                          {isDirectPdf ? (
+                            <>
+                              <Download className="h-3.5 w-3.5" />
+                              <span>{t('downloadPdf')}</span>
+                            </>
+                          ) : (
+                            <>
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              <span>Open Portal</span>
+                            </>
+                          )}
+                        </a>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </article>
+                </article>
             );
           })}
         </div>
@@ -750,7 +890,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
               previewPaper.url?.endsWith('.pdf') ? (
                 <iframe
                   title={previewPaper.title}
-                  src={previewPaper.pdfDataUrl || previewPaper.url}
+                  src={getPdfDeliveryUrl(previewPaper.pdfDataUrl || previewPaper.url || '', lowBandwidth)}
                   className="h-[65vh] w-full rounded-xl border border-slate-200 dark:border-[#1E3554] bg-white"
                 />
               ) : (
@@ -809,6 +949,20 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {!authSession && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+                <span>Sign in with Google first to publish uploaded past paper PDFs to the cloud library.</span>
+                <button
+                  type="button"
+                  onClick={() => void signInWithGoogleAccount()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F]"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  <span>Sign in with Google</span>
+                </button>
+              </div>
+            )}
 
             {/* Drag & Drop / Device PDF Picker */}
             <label

@@ -9,8 +9,9 @@ import {
   ClipboardList,
   FileText,
   Layers,
-  Lock,
+  LogIn,
   Plus,
+  RefreshCw,
   Settings,
   Shield,
   Sparkles,
@@ -19,6 +20,13 @@ import {
 } from 'lucide-react';
 import { useEdu, type DiagramNoteItem, type GamificationConfigState } from '../../context/EduContext';
 import { useUploads } from '../../context/UploadContext';
+import {
+  adminDeleteCuratedDoc,
+  adminSavePlatformSettings,
+  adminUpdateDocFields,
+  adminUpsertCuratedDoc,
+  fetchAdminOverviewFirestore,
+} from '../../lib/firestoreStore';
 import type {
   AdminStructuredNote,
   BoardName,
@@ -88,6 +96,10 @@ const WORKFLOW_STATUSES: ContentStatus[] = ['draft', 'under-review', 'verified',
 export const AdminConsolePage: React.FC = () => {
   const {
     t,
+    authLoading,
+    authSession,
+    signInWithGoogleAccount,
+    syncFromCloud,
     allSubjects,
     allChapters,
     allTextbooks,
@@ -96,16 +108,17 @@ export const AdminConsolePage: React.FC = () => {
     allSolvedQa,
     allPapers,
     allDiagrams,
+    gamificationConfig,
     refreshDynamicContent,
   } = useEdu();
   const { uploads, lastCompletedUpload, startAdminTextbookUpload, startPaperUpload, cancelUpload } = useUploads();
-  const [configured, setConfigured] = useState<boolean | null>(null);
-  const [passcode, setPasscode] = useState('');
-  const [adminToken, setAdminToken] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [loadingOverview, setLoadingOverview] = useState(false);
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+
+  const isAdminUser = authSession?.role === 'admin';
 
   // Curriculum: Subject, Chapter, Textbook
   const [subjName, setSubjName] = useState('');
@@ -211,25 +224,101 @@ export const AdminConsolePage: React.FC = () => {
   const [maintenanceNotice, setMaintenanceNotice] = useState('');
   const [allowUploads, setAllowUploads] = useState(true);
 
-  useEffect(() => {
-    fetch('/api/auth/admin-status')
-      .then((r) => r.json())
-      .then((d) => setConfigured(Boolean(d.configured)))
-      .catch(() => setConfigured(true));
-  }, []);
-
   const tbJob = tbJobId ? uploads.find((u) => u.id === tbJobId) || null : null;
   const tbUploading = tbJob?.phase === 'uploading' || tbJob?.phase === 'finalizing';
   const apJob = apJobId ? uploads.find((u) => u.id === apJobId) || null : null;
   const apUploading = apJob?.phase === 'uploading' || apJob?.phase === 'finalizing';
 
+  async function fetchOverview() {
+    if (!isAdminUser) return;
+    setLoadingOverview(true);
+    try {
+      const { users, contactMessages, dyn } = await fetchAdminOverviewFirestore();
+      const mergedGam: GamificationConfigState = {
+        ...gamificationConfig,
+        ...(typeof dyn.platformSettings?.xpPerChapter === 'number'
+          ? { xpPerChapter: dyn.platformSettings.xpPerChapter }
+          : {}),
+        ...(typeof dyn.platformSettings?.xpPerQuizCorrect === 'number'
+          ? { xpPerQuizCorrect: dyn.platformSettings.xpPerQuizCorrect }
+          : {}),
+        ...(typeof dyn.platformSettings?.xpPerDailyCorrect === 'number'
+          ? { xpPerDailyCorrect: dyn.platformSettings.xpPerDailyCorrect }
+          : {}),
+        ...(Array.isArray(dyn.platformSettings?.achievementRules)
+          ? { achievementRules: dyn.platformSettings.achievementRules as GamificationConfigState['achievementRules'] }
+          : {}),
+      };
+      const built: AdminOverview = {
+        totalUsers: users.length,
+        customPaperCount: dyn.papers.length,
+        contactMessageCount: contactMessages.length,
+        users,
+        customPapers: dyn.papers,
+        contactMessages,
+        adminMcqs: dyn.adminMcqs,
+        customSubjects: dyn.customSubjects,
+        customChapters: dyn.customChapters,
+        textbooks: dyn.textbooks,
+        adminNotes: dyn.adminNotes,
+        shortLongQuestions: dyn.shortLongQuestions,
+        adminDiagrams: dyn.adminDiagrams,
+        dailyChallengeOverrides: dyn.dailyChallengeOverrides,
+        gamificationConfig: mergedGam,
+        chapterResources: dyn.chapterResources,
+        diagramNotes: dyn.diagramNotes,
+        studentActivity: {
+          totalQuizResults: 0,
+          totalSavedNotes: 0,
+          activeLearners: users.length,
+          totalStudyMinutes: 0,
+          totalConversations: 0,
+        },
+        adminSettings: dyn.platformSettings
+          ? {
+              platformAnnouncement: dyn.platformSettings.platformAnnouncement,
+              allowStudentUploads: dyn.platformSettings.allowStudentUploads,
+              maintenanceNotice: dyn.platformSettings.maintenanceNotice,
+            }
+          : { platformAnnouncement: '', allowStudentUploads: true, maintenanceNotice: '' },
+      };
+      setOverview(built);
+      setGamConfig(mergedGam);
+      if (built.adminSettings) {
+        setAnnouncement(built.adminSettings.platformAnnouncement || '');
+        setMaintenanceNotice(built.adminSettings.maintenanceNotice || '');
+        setAllowUploads(Boolean(built.adminSettings.allowStudentUploads));
+      }
+      const todayOv = dyn.dailyChallengeOverrides?.[today];
+      if (todayOv) {
+        setDcTitle(todayOv.title || '');
+        setDcSelectedIds(todayOv.questionIds || []);
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to load admin overview.');
+    } finally {
+      setLoadingOverview(false);
+    }
+  }
+
   useEffect(() => {
-    if (!lastCompletedUpload || !adminToken) return;
-    if (lastCompletedUpload.kind === 'admin-textbook' || lastCompletedUpload.kind === 'textbook' || lastCompletedUpload.kind === 'paper') {
-      fetchOverview(adminToken);
+    if (isAdminUser) {
+      void fetchOverview();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lastCompletedUpload?.completedAt, adminToken]);
+  }, [isAdminUser]);
+
+  useEffect(() => {
+    if (!lastCompletedUpload || !isAdminUser) return;
+    if (
+      lastCompletedUpload.kind === 'admin-textbook' ||
+      lastCompletedUpload.kind === 'textbook' ||
+      lastCompletedUpload.kind === 'paper'
+    ) {
+      void fetchOverview();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastCompletedUpload?.completedAt, isAdminUser]);
 
   useEffect(() => {
     if (!tbJob) return;
@@ -261,48 +350,12 @@ export const AdminConsolePage: React.FC = () => {
     }
   }, [apJob]);
 
-  async function fetchOverview(token: string) {
-    const res = await fetch('/api/admin/overview', {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.ok) {
-      const data = (await res.json()) as AdminOverview;
-      setOverview(data);
-      if (data.gamificationConfig) setGamConfig(data.gamificationConfig);
-      if (data.adminSettings) {
-        setAnnouncement(data.adminSettings.platformAnnouncement || '');
-        setMaintenanceNotice(data.adminSettings.maintenanceNotice || '');
-        setAllowUploads(Boolean(data.adminSettings.allowStudentUploads));
-      }
-      const todayOv = data.dailyChallengeOverrides?.[today];
-      if (todayOv) {
-        setDcTitle(todayOv.title || '');
-        setDcSelectedIds(todayOv.questionIds || []);
-      }
-    }
-  }
-
-  async function handleAdminAuth(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleGoogleAdminSignIn() {
     setError('');
-    const endpoint = configured ? '/api/auth/admin-login' : '/api/auth/admin-bootstrap';
     try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || 'Authentication failed.');
-        return;
-      }
-      setAdminToken(data.token);
-      setConfigured(true);
-      setPasscode('');
-      await fetchOverview(data.token);
-    } catch {
-      setError('Server connection error.');
+      await signInWithGoogleAccount();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Google Sign-In failed.');
     }
   }
 
@@ -312,104 +365,86 @@ export const AdminConsolePage: React.FC = () => {
   }
 
   async function verifyPaper(id: string, verificationStatus: string, contentStatus?: ContentStatus) {
-    if (!adminToken) return;
-    await fetch(`/api/admin/papers/${id}/verify`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ verificationStatus, ...(contentStatus ? { contentStatus } : {}) }),
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
-    flash('Paper status updated.');
+    if (!isAdminUser) return;
+    try {
+      await adminUpdateDocFields('papers', id, {
+        verificationStatus,
+        ...(contentStatus ? { contentStatus } : {}),
+      });
+      await Promise.all([fetchOverview(), refreshDynamicContent()]);
+      flash('Paper status updated.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to update paper.');
+    }
   }
 
   async function deletePaper(id: string) {
-    if (!adminToken) return;
-    await fetch(`/api/admin/papers/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    if (!isAdminUser) return;
+    await adminDeleteCuratedDoc('papers', id);
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Paper deleted.');
   }
 
   async function handleAddSubject(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminToken) return;
+    if (!isAdminUser) return;
     const classLevels: ClassLevel[] = subjClasses === 'both' ? ['9', '10'] : [subjClasses];
-    const res = await fetch('/api/admin/subjects', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({
-        name: subjName,
-        nameUr: subjNameUr || subjName,
-        code: subjCode,
-        category: subjCat,
-        classLevels,
-        contentStatus: 'published',
-      }),
+    const id = `subj-${subjName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32)}-${Date.now().toString(36)}`;
+    await adminUpsertCuratedDoc('customSubjects', id, {
+      name: subjName.trim(),
+      nameUr: (subjNameUr || subjName).trim(),
+      code: (subjCode || subjName.slice(0, 4)).toUpperCase(),
+      category: subjCat,
+      classLevels,
+      contentStatus: 'published',
     });
-    if (res.ok) {
-      setSubjName('');
-      setSubjNameUr('');
-      setSubjCode('');
-      await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
-      flash('Subject added to library.');
-    }
+    setSubjName('');
+    setSubjNameUr('');
+    setSubjCode('');
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
+    flash('Subject added to library.');
   }
 
   async function handleDeleteSubject(id: string) {
-    if (!adminToken) return;
-    await fetch(`/api/admin/subjects/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    if (!isAdminUser) return;
+    await adminDeleteCuratedDoc('customSubjects', id);
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Subject removed.');
   }
 
   async function handleAddChapter(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminToken) return;
-    const res = await fetch('/api/admin/chapters', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({
-        number: chapNum,
-        classLevel: chapClass,
-        subject: chapSubj,
-        title: chapTitle,
-        titleUr: chapTitleUr || chapTitle,
-        summary: chapSummary,
-        contentStatus: chapStatus,
-      }),
+    if (!isAdminUser) return;
+    const id = `${chapSubj}-${chapClass}-ch${chapNum}-${Date.now().toString(36)}`;
+    await adminUpsertCuratedDoc('customChapters', id, {
+      number: chapNum,
+      classLevel: chapClass,
+      subject: chapSubj,
+      title: chapTitle.trim(),
+      titleUr: (chapTitleUr || chapTitle).trim(),
+      summary: chapSummary.trim() || `${chapTitle.trim()} — Sindh Board Class ${chapClass}`,
+      keyTerms: [],
+      learningObjectives: [],
+      contentStatus: chapStatus,
     });
-    if (res.ok) {
-      setChapTitle('');
-      setChapTitleUr('');
-      setChapSummary('');
-      await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
-      flash('Chapter published.');
-    }
+    setChapTitle('');
+    setChapTitleUr('');
+    setChapSummary('');
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
+    flash('Chapter published.');
   }
 
   async function handleChapterStatus(id: string, contentStatus: ContentStatus) {
-    if (!adminToken) return;
-    await fetch(`/api/admin/chapters/${id}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ contentStatus }),
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    if (!isAdminUser) return;
+    await adminUpdateDocFields('customChapters', id, { contentStatus });
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Chapter workflow status updated.');
   }
 
   async function handleDeleteChapter(id: string) {
-    if (!adminToken) return;
-    await fetch(`/api/admin/chapters/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    if (!isAdminUser) return;
+    await adminDeleteCuratedDoc('customChapters', id);
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Chapter deleted.');
   }
 
@@ -427,11 +462,11 @@ export const AdminConsolePage: React.FC = () => {
 
   function handleAddTextbook(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminToken || tbUploading) return;
+    if (!isAdminUser || !authSession || tbUploading) return;
     setError('');
     const jobId = startAdminTextbookUpload({
       file: tbPdfFile,
-      adminToken,
+      adminToken: authSession.token,
       title: tbTitle,
       classLevel: tbClass,
       subject: tbSubj,
@@ -464,7 +499,7 @@ export const AdminConsolePage: React.FC = () => {
 
   function handleAdminAddPaper(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminToken || apUploading) return;
+    if (!isAdminUser || !authSession || apUploading) return;
     if (!apTitle.trim()) {
       setError('Past paper title is required.');
       return;
@@ -476,7 +511,7 @@ export const AdminConsolePage: React.FC = () => {
     setError('');
     const jobId = startPaperUpload({
       file: apFile,
-      token: adminToken,
+      token: authSession.token,
       title: apTitle.trim(),
       subject: apSubj,
       classLevel: apClass,
@@ -494,29 +529,22 @@ export const AdminConsolePage: React.FC = () => {
   }
 
   async function handleTextbookStatus(id: string, contentStatus: ContentStatus) {
-    if (!adminToken) return;
-    await fetch(`/api/admin/textbooks/${id}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ contentStatus }),
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    if (!isAdminUser) return;
+    await adminUpdateDocFields('textbooks', id, { contentStatus });
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Textbook workflow status updated.');
   }
 
   async function handleDeleteTextbook(id: string) {
-    if (!adminToken) return;
-    await fetch(`/api/admin/textbooks/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    if (!isAdminUser) return;
+    await adminDeleteCuratedDoc('textbooks', id);
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Textbook deleted.');
   }
 
   async function handleAddStructuredNote(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminToken) return;
+    if (!isAdminUser) return;
     const splitLines = (raw: string) => raw.split('\n').map((l) => l.trim()).filter(Boolean);
     const parseDefs = (raw: string) =>
       splitLines(raw).map((l) => {
@@ -529,283 +557,245 @@ export const AdminConsolePage: React.FC = () => {
         return { q: q.trim(), a: rest.join('|').trim() || q.trim() };
       });
 
-    const res = await fetch('/api/admin/notes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({
-        title: noteTitle,
-        classLevel: noteClass,
-        subject: noteSubj,
-        chapter: noteChapter,
-        language: noteLang,
-        overview: noteOverview,
-        keyConcepts: splitLines(noteKeyConcepts),
-        definitions: parseDefs(noteDefinitions),
-        explanations: noteExplanations,
-        formulas: splitLines(noteFormulas),
-        solvedExamples: noteSolvedEx,
-        shortQuestions: parseQa(noteShortQa),
-        longQuestions: parseQa(noteLongQa),
-        mcqsSummary: splitLines(noteMcqs),
-        diagramsToPractice: splitLines(noteDiagrams),
-        commonMistakes: splitLines(noteMistakes),
-        quickRevisionSheet: noteRevision,
-        contentStatus: noteStatus,
-      }),
+    const id = `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    await adminUpsertCuratedDoc('adminNotes', id, {
+      title: noteTitle.trim(),
+      classLevel: noteClass,
+      subject: noteSubj,
+      chapter: noteChapter.trim(),
+      language: noteLang,
+      overview: noteOverview,
+      keyConcepts: splitLines(noteKeyConcepts),
+      definitions: parseDefs(noteDefinitions),
+      explanations: noteExplanations,
+      formulas: splitLines(noteFormulas),
+      solvedExamples: noteSolvedEx,
+      shortQuestions: parseQa(noteShortQa),
+      longQuestions: parseQa(noteLongQa),
+      mcqsSummary: splitLines(noteMcqs),
+      diagramsToPractice: splitLines(noteDiagrams),
+      commonMistakes: splitLines(noteMistakes),
+      quickRevisionSheet: noteRevision,
+      contentStatus: noteStatus,
     });
-    if (res.ok) {
-      setNoteTitle('');
-      setNoteOverview('');
-      setNoteKeyConcepts('');
-      setNoteDefinitions('');
-      setNoteExplanations('');
-      setNoteFormulas('');
-      setNoteSolvedEx('');
-      setNoteShortQa('');
-      setNoteLongQa('');
-      setNoteMcqs('');
-      setNoteDiagrams('');
-      setNoteMistakes('');
-      setNoteRevision('');
-      await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
-      flash('12-part structured note saved.');
-    }
+    setNoteTitle('');
+    setNoteOverview('');
+    setNoteKeyConcepts('');
+    setNoteDefinitions('');
+    setNoteExplanations('');
+    setNoteFormulas('');
+    setNoteSolvedEx('');
+    setNoteShortQa('');
+    setNoteLongQa('');
+    setNoteMcqs('');
+    setNoteDiagrams('');
+    setNoteMistakes('');
+    setNoteRevision('');
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
+    flash('12-part structured note saved.');
   }
 
   async function handleNoteStatus(id: string, contentStatus: ContentStatus) {
-    if (!adminToken) return;
-    await fetch(`/api/admin/notes/${id}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ contentStatus }),
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    if (!isAdminUser) return;
+    await adminUpdateDocFields('adminNotes', id, { contentStatus });
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Note status updated.');
   }
 
   async function handleDeleteStructuredNote(id: string) {
-    if (!adminToken) return;
-    await fetch(`/api/admin/notes/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    if (!isAdminUser) return;
+    await adminDeleteCuratedDoc('adminNotes', id);
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Structured note deleted.');
   }
 
   async function handleAddShortLong(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminToken) return;
-    const res = await fetch('/api/admin/short-long', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({
-        classLevel: qaClass,
-        subject: qaSubj,
-        type: qaType,
-        marks: qaMarks,
-        chapterTitle: qaChapterTitle,
-        question: qaQuestion,
-        answer: qaAnswer,
-        boardStyleTip: qaTip,
-        contentStatus: qaStatus,
-      }),
+    if (!isAdminUser) return;
+    const id = `qa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    await adminUpsertCuratedDoc('shortLongQuestions', id, {
+      classLevel: qaClass,
+      subject: qaSubj,
+      type: qaType,
+      marks: qaMarks,
+      chapterId: `${qaSubj}-${qaClass}`,
+      chapterTitle: qaChapterTitle.trim(),
+      question: qaQuestion.trim(),
+      answer: qaAnswer.trim(),
+      boardStyleTip: qaTip.trim(),
+      contentStatus: qaStatus,
     });
-    if (res.ok) {
-      setQaQuestion('');
-      setQaAnswer('');
-      setQaTip('');
-      await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
-      flash('Short/Long board Q&A published.');
-    }
+    setQaQuestion('');
+    setQaAnswer('');
+    setQaTip('');
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
+    flash('Short/Long board Q&A published.');
   }
 
   async function handleShortLongStatus(id: string, contentStatus: ContentStatus) {
-    if (!adminToken) return;
-    await fetch(`/api/admin/short-long/${id}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ contentStatus }),
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    if (!isAdminUser) return;
+    await adminUpdateDocFields('shortLongQuestions', id, { contentStatus });
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Q&A workflow status updated.');
   }
 
   async function handleDeleteShortLong(id: string) {
-    if (!adminToken) return;
-    await fetch(`/api/admin/short-long/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    if (!isAdminUser) return;
+    await adminDeleteCuratedDoc('shortLongQuestions', id);
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Q&A deleted.');
   }
 
   async function handleAddMcq(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminToken) return;
-    const res = await fetch('/api/admin/mcqs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({
-        classLevel: mcqClass,
-        subject: mcqSubject,
-        topic: mcqTopic || 'Core Syllabus',
-        question: mcqQuestion,
-        options: mcqOpts,
-        correctIndex: mcqCorrect,
-        explanation: mcqExplain,
-        diagramId: mcqDiagramId || undefined,
-        contentStatus: mcqStatus,
-      }),
+    if (!isAdminUser) return;
+    const id = `mcq-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    await adminUpsertCuratedDoc('adminMcqs', id, {
+      classLevel: mcqClass,
+      subject: mcqSubject,
+      topic: mcqTopic || 'Core Syllabus',
+      question: mcqQuestion.trim(),
+      options: mcqOpts,
+      correctIndex: mcqCorrect,
+      explanation: mcqExplain.trim(),
+      ...(mcqDiagramId ? { diagramId: mcqDiagramId } : {}),
+      contentStatus: mcqStatus,
     });
-    if (res.ok) {
-      setMcqTopic('');
-      setMcqQuestion('');
-      setMcqOpts(['', '', '', '']);
-      setMcqExplain('');
-      setMcqDiagramId('');
-      await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
-      flash('New MCQ saved to server quiz bank.');
-    }
+    setMcqTopic('');
+    setMcqQuestion('');
+    setMcqOpts(['', '', '', '']);
+    setMcqExplain('');
+    setMcqDiagramId('');
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
+    flash('New MCQ saved to cloud quiz bank.');
   }
 
   async function handleMcqStatus(id: string, contentStatus: ContentStatus) {
-    if (!adminToken) return;
-    await fetch(`/api/admin/mcqs/${id}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({ contentStatus }),
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    if (!isAdminUser) return;
+    await adminUpdateDocFields('adminMcqs', id, { contentStatus });
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('MCQ status updated.');
   }
 
   async function handleDeleteMcq(id: string) {
-    if (!adminToken) return;
-    await fetch(`/api/admin/mcqs/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    if (!isAdminUser) return;
+    await adminDeleteCuratedDoc('adminMcqs', id);
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('MCQ deleted.');
   }
 
   async function handleSaveDailyChallenge(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminToken) return;
-    await fetch('/api/admin/daily-challenge', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({
+    if (!isAdminUser) return;
+    if (dcSelectedIds.length === 0) {
+      await adminDeleteCuratedDoc('dailyChallengeOverrides', today);
+    } else {
+      await adminUpsertCuratedDoc('dailyChallengeOverrides', today, {
         date: today,
         title: dcTitle || `Featured Daily Challenge (${today})`,
         questionIds: dcSelectedIds,
-      }),
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+        contentStatus: 'published',
+      });
+    }
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash(dcSelectedIds.length > 0 ? 'Today’s Daily Challenge override saved.' : 'Cleared Daily Challenge override.');
   }
 
   async function handleSaveGamification(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminToken || !gamConfig) return;
-    await fetch('/api/admin/gamification', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify(gamConfig),
+    if (!isAdminUser || !gamConfig) return;
+    await adminSavePlatformSettings({
+      platformAnnouncement: announcement,
+      maintenanceNotice,
+      allowStudentUploads: allowUploads,
+      xpPerChapter: gamConfig.xpPerChapter,
+      xpPerQuizCorrect: gamConfig.xpPerQuizCorrect,
+      xpPerDailyCorrect: gamConfig.xpPerDailyCorrect,
+      achievementRules: gamConfig.achievementRules,
     });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Gamification & Achievement XP rules updated.');
   }
 
   async function handleAddChapterResource(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminToken) return;
-    const res = await fetch('/api/admin/chapter-resources', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({
-        chapterId: resChapterId,
-        title: resTitle,
-        description: resDesc,
-        url: resUrl,
-      }),
+    if (!isAdminUser) return;
+    const id = `res-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    await adminUpsertCuratedDoc('chapterResources', id, {
+      chapterId: resChapterId,
+      title: resTitle.trim(),
+      description: resDesc.trim(),
+      ...(resUrl.trim() ? { url: resUrl.trim() } : {}),
+      contentStatus: 'published',
     });
-    if (res.ok) {
-      setResTitle('');
-      setResDesc('');
-      setResUrl('');
-      await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
-      flash('Chapter resource published.');
-    }
+    setResTitle('');
+    setResDesc('');
+    setResUrl('');
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
+    flash('Chapter resource published.');
   }
 
   async function handleDeleteChapterResource(id: string) {
-    if (!adminToken) return;
-    await fetch(`/api/admin/chapter-resources/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    if (!isAdminUser) return;
+    await adminDeleteCuratedDoc('chapterResources', id);
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
   }
 
   async function handleAddDiagramNote(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminToken) return;
-    const res = await fetch('/api/admin/diagram-notes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({
-        diagramId: dNoteDiagramId,
-        title: dNoteTitle,
-        content: dNoteContent,
-      }),
+    if (!isAdminUser) return;
+    const id = `dnote-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    await adminUpsertCuratedDoc('diagramNotes', id, {
+      diagramId: dNoteDiagramId,
+      title: dNoteTitle.trim(),
+      content: dNoteContent.trim(),
+      contentStatus: 'published',
     });
-    if (res.ok) {
-      setDNoteTitle('');
-      setDNoteContent('');
-      await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
-      flash('Diagram study note published.');
-    }
+    setDNoteTitle('');
+    setDNoteContent('');
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
+    flash('Diagram study note published.');
   }
 
   async function handleDeleteDiagramNote(id: string) {
-    if (!adminToken) return;
-    await fetch(`/api/admin/diagram-notes/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    if (!isAdminUser) return;
+    await adminDeleteCuratedDoc('diagramNotes', id);
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
   }
 
   async function handleClearSystemErrors() {
-    if (!adminToken) return;
-    await fetch('/api/admin/system-errors', {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    await fetchOverview(adminToken);
-    flash('System error logs cleared.');
+    flash('No backend error logs queued.');
   }
 
   async function handleSaveSettings(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminToken) return;
-    await fetch('/api/admin/settings', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-      body: JSON.stringify({
-        platformAnnouncement: announcement,
-        maintenanceNotice,
-        allowStudentUploads: allowUploads,
-      }),
+    if (!isAdminUser) return;
+    await adminSavePlatformSettings({
+      platformAnnouncement: announcement,
+      maintenanceNotice,
+      allowStudentUploads: allowUploads,
+      ...(gamConfig
+        ? {
+            xpPerChapter: gamConfig.xpPerChapter,
+            xpPerQuizCorrect: gamConfig.xpPerQuizCorrect,
+            xpPerDailyCorrect: gamConfig.xpPerDailyCorrect,
+            achievementRules: gamConfig.achievementRules,
+          }
+        : {}),
     });
-    await Promise.all([fetchOverview(adminToken), refreshDynamicContent()]);
+    await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Platform settings saved.');
   }
 
-  if (!adminToken) {
+  if (authLoading) {
+    return (
+      <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] text-xs text-slate-500 dark:text-[#A8B7CA]">
+        Verifying administrator access...
+      </div>
+    );
+  }
+
+  if (!authSession) {
     return (
       <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
         <div className="flex items-center gap-2">
@@ -814,42 +804,59 @@ export const AdminConsolePage: React.FC = () => {
         </div>
 
         <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          {configured === false
-            ? 'First-run administrator setup: choose an administrator passcode (min 6 characters) to claim the Admin Console.'
-            : 'Enter the administrator passcode to manage textbooks, chapters, 12-part notes, Q&A, quizzes, workflows, and logs.'}
+          Sign in with your verified Google administrator account to manage textbooks, chapters, 12-part notes, Q&amp;A, quizzes, and platform settings.
         </p>
 
-        <form onSubmit={handleAdminAuth} className="space-y-3">
-          <div>
-            <label className="block text-xs font-medium mb-1">
-              {configured === false ? 'Create Admin Passcode' : 'Admin Passcode'}
-            </label>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={passcode}
-                onChange={(e) => setPasscode(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 ps-9 pe-3 py-2 text-sm dark:border-[#1E3554] dark:bg-[#0D1B2D]"
-              />
-            </div>
-          </div>
-          {error && <p className="text-xs text-rose-500">{error}</p>}
-          <button
-            type="submit"
-            className="w-full rounded-lg bg-[#28C7F7] py-2.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
-          >
-            {configured === false ? 'Claim & Open Admin Console' : 'Unlock Admin Console'}
-          </button>
-        </form>
+        {error && <p className="text-xs text-rose-500">{error}</p>}
+        <button
+          type="button"
+          onClick={handleGoogleAdminSignIn}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#28C7F7] py-2.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+        >
+          <LogIn className="h-4 w-4" />
+          <span>Sign in with Google</span>
+        </button>
+      </div>
+    );
+  }
+
+  if (!isAdminUser) {
+    return (
+      <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
+        <div className="flex items-center gap-2">
+          <Shield className="h-5 w-5 text-amber-500" />
+          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+            Administrator Role Required
+          </h2>
+        </div>
+
+        <p className="text-xs text-slate-600 dark:text-[#A8B7CA] leading-relaxed">
+          You are currently signed in as <strong>{authSession.email}</strong>. To grant Admin Console access, add a document in Firestore under collection <code className="font-mono">admins</code> with the exact document ID below:
+        </p>
+
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-xs text-slate-800 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#28C7F7] select-all break-all">
+          {authSession.userId}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => syncFromCloud()}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          <span>Recheck Admin Access</span>
+        </button>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
+      {loadingOverview && !overview && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500 dark:border-[#1E3554] dark:bg-[#12243A] dark:text-[#A8B7CA]">
+          Loading Admin Console data from cloud...
+        </div>
+      )}
       {/* Top KPI Summary */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-[#1E3554] dark:bg-[#12243A]">

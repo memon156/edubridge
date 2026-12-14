@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useEdu } from './EduContext';
+import { auth } from '../lib/firebase';
+import { publishPaperToFirestore, publishTextbookToFirestore } from '../lib/firestoreStore';
 import type {
   BoardName,
   ClassLevel,
@@ -178,48 +180,48 @@ export const UploadProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           });
 
           patchJob(jobId, { phase: 'finalizing', percent: 100 });
-          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-          if (token) headers.Authorization = `Bearer ${token}`;
-
-          const createRes = await fetch('/api/textbooks', {
-            method: 'POST',
-            credentials: 'include',
-            signal: controller.signal,
-            headers,
-            body: JSON.stringify({
-              ...(input.targetBookId ? { targetBookId: input.targetBookId, definitions: input.definitions } : {}),
-              title: input.title,
-              titleUr: input.titleUr,
-              classLevel: input.classLevel,
-              subject: input.subject,
-              language: input.language,
-              edition: input.edition || 'Uploaded PDF Book',
-              description: input.description,
-              chaptersList: input.chaptersList,
-              storedFileName: uploaded.storedFileName,
-            }),
-          });
-          const data = await createRes.json().catch(() => ({}));
-          if (!createRes.ok || !data?.textbook) {
-            throw new Error(data?.error || 'Could not save book entry.');
+          const currentUser = auth.currentUser;
+          if (!currentUser || !currentUser.emailVerified) {
+            throw new Error('Please sign in with Google first to publish an uploaded PDF book.');
           }
+
+          const pdfUrl = `/api/textbooks/file/${encodeURIComponent(uploaded.storedFileName)}`;
+          const savedBook = await publishTextbookToFirestore(currentUser.uid, {
+            id: input.targetBookId || undefined,
+            title: input.title,
+            titleUr: input.titleUr || input.title,
+            classLevel: input.classLevel,
+            subject: input.subject,
+            board: 'Sindh Textbook Board',
+            language: input.language,
+            edition: input.edition || 'Uploaded PDF Book',
+            description: input.description,
+            pdfUrl,
+            fileName: input.file.name,
+            fileSizeBytes: uploaded.fileSizeBytes,
+            chaptersList: input.chaptersList,
+            definitions: input.definitions || [],
+            exercisesCount: input.chaptersList.length,
+            availability: 'uploaded-pdf',
+            contentStatus: 'published',
+          });
 
           await refreshDynamicContent();
           patchJob(jobId, {
             phase: 'completed',
             percent: 100,
             uploadedBytes: uploaded.fileSizeBytes,
-            resultId: data.textbook.id,
+            resultId: savedBook.id,
           });
           setLastCompletedUpload({
             jobId,
             kind: 'textbook',
-            resultId: data.textbook.id,
+            resultId: savedBook.id,
             completedAt: Date.now(),
           });
           pushNotification({
             title: 'PDF Book Added',
-            message: `"${data.textbook.title}" (${formatFileSizeMb(uploaded.fileSizeBytes)}) is ready in Book Library.`,
+            message: `"${savedBook.title}" (${formatFileSizeMb(uploaded.fileSizeBytes)}) is ready in Book Library.`,
             category: 'system',
           });
         } catch (err: unknown) {
@@ -287,43 +289,41 @@ export const UploadProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }
 
           patchJob(jobId, { phase: 'finalizing', percent: 100 });
-          const res = await fetch('/api/admin/textbooks', {
-            method: 'POST',
-            credentials: 'include',
-            signal: controller.signal,
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${input.adminToken}`,
-            },
-            body: JSON.stringify({
-              title: input.title,
-              classLevel: input.classLevel,
-              subject: input.subject,
-              language: input.language,
-              edition: input.edition,
-              description: input.description,
-              chaptersList: input.chaptersList,
-              fileName: input.file?.name || undefined,
-              storedFileName,
-              contentStatus: input.contentStatus,
-            }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) {
-            throw new Error(data?.error || 'Failed to publish textbook.');
+          const currentUser = auth.currentUser;
+          if (!currentUser || !currentUser.emailVerified) {
+            throw new Error('Administrator Google account authentication is required.');
           }
+          const pdfUrl = storedFileName ? `/api/textbooks/file/${encodeURIComponent(storedFileName)}` : undefined;
+          const savedBook = await publishTextbookToFirestore(currentUser.uid, {
+            title: input.title,
+            titleUr: input.title,
+            classLevel: input.classLevel,
+            subject: input.subject,
+            board: 'Sindh Textbook Board',
+            language: input.language,
+            edition: input.edition,
+            description: input.description,
+            pdfUrl,
+            fileName: input.file?.name,
+            fileSizeBytes: uploadedSize || undefined,
+            chaptersList: input.chaptersList,
+            definitions: [],
+            exercisesCount: input.chaptersList.length,
+            availability: pdfUrl ? 'uploaded-pdf' : 'chapter-guide',
+            contentStatus: input.contentStatus,
+          });
 
           await refreshDynamicContent();
           patchJob(jobId, {
             phase: 'completed',
             percent: 100,
             uploadedBytes: uploadedSize || initialJob.totalBytes,
-            resultId: data?.textbook?.id,
+            resultId: savedBook.id,
           });
           setLastCompletedUpload({
             jobId,
             kind: 'admin-textbook',
-            resultId: data?.textbook?.id,
+            resultId: savedBook.id,
             completedAt: Date.now(),
           });
           pushNotification({
@@ -397,54 +397,53 @@ export const UploadProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }
 
           patchJob(jobId, { phase: 'finalizing', percent: 100 });
-          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-          if (token) headers.Authorization = `Bearer ${token}`;
-
-          const res = await fetch('/api/papers/upload', {
-            method: 'POST',
-            credentials: 'include',
-            signal: controller.signal,
-            headers,
-            body: JSON.stringify({
-              ...(input.targetPaperId ? { targetPaperId: input.targetPaperId } : {}),
-              title: input.title,
-              subject: input.subject,
-              classLevel: input.classLevel,
-              board: input.board,
-              year: input.year,
-              examType: input.examType,
-              verificationStatus: input.verificationStatus,
-              language: input.language,
-              solutionStatus: input.solutionStatus,
-              isRepeated: input.isRepeated,
-              description: input.description,
-              storedFileName,
-              url: input.url || undefined,
-            }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok || !data?.paper) {
-            throw new Error(data?.error || 'Could not upload past paper.');
+          const currentUser = auth.currentUser;
+          if (!currentUser || !currentUser.emailVerified) {
+            throw new Error('Please sign in with Google first to publish a past paper.');
           }
+          const pdfUrl = storedFileName
+            ? `/api/papers/file/${encodeURIComponent(storedFileName)}`
+            : input.url || undefined;
+          const savedPaper = await publishPaperToFirestore(currentUser.uid, {
+            id: input.targetPaperId || undefined,
+            title: input.title,
+            subject: input.subject,
+            classLevel: input.classLevel,
+            board: input.board,
+            year: input.year,
+            examType: input.examType,
+            verificationStatus: input.verificationStatus,
+            sourceLabel: storedFileName ? 'Student Uploaded PDF' : 'Submitted Archive Link',
+            description: input.description,
+            url: pdfUrl,
+            fileName: input.file?.name,
+            fileSizeBytes: uploadedSize || undefined,
+            isUploaded: Boolean(storedFileName),
+            language: input.language,
+            solutionStatus: input.solutionStatus,
+            isRepeated: input.isRepeated,
+            contentStatus: 'published',
+            tags: [input.board, `Class ${input.classLevel}`, String(input.year)],
+          });
 
           await refreshDynamicContent();
           patchJob(jobId, {
             phase: 'completed',
             percent: 100,
             uploadedBytes: uploadedSize || initialJob.totalBytes,
-            resultId: data.paper.id,
+            resultId: savedPaper.id,
           });
           setLastCompletedUpload({
             jobId,
             kind: 'paper',
-            resultId: data.paper.id,
+            resultId: savedPaper.id,
             completedAt: Date.now(),
           });
           pushNotification({
             title: 'Past Paper Added',
             message: uploadedSize
-              ? `"${data.paper.title}" (${formatFileSizeMb(uploadedSize)}) is now ready in Past Papers.`
-              : `"${data.paper.title}" is now available in your Past Paper Library.`,
+              ? `"${savedPaper.title}" (${formatFileSizeMb(uploadedSize)}) is now ready in Past Papers.`
+              : `"${savedPaper.title}" is now available in your Past Paper Library.`,
             category: 'system',
           });
         } catch (err: unknown) {

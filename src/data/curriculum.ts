@@ -158,7 +158,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Interphase (G1, S, G2), mitotic karyokinesis (prophase, metaphase, anaphase, telophase), cytokinesis, and meiotic reduction division with crossing over.',
     keyObjectives: ['Distinguish diploid daughter cells in mitosis from haploid gametes in meiosis', 'Explain significance of crossing over in genetic variation'],
     estimatedMinutes: 55,
-    diagramId: 'mitosis-meiosis-comparison',
+    diagramId: 'mitosis-meiosis',
   },
   {
     id: 'bio-9-ch6',
@@ -170,6 +170,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Metabolism (anabolism & catabolism), activation energy, lock-and-key vs induced-fit models, factors affecting enzyme activity, and specificity.',
     keyObjectives: ['Explain how enzymes lower activation energy', 'Analyze effects of temperature, pH, and substrate concentration'],
     estimatedMinutes: 45,
+    diagramId: 'enzyme-lock-key',
   },
   {
     id: 'bio-9-ch7',
@@ -206,7 +207,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Transpiration pull, cohesion-tension theory, translocation in phloem, human blood components, ABO blood groups, heart chambers, and cardiovascular disorders.',
     keyObjectives: ['Trace systemic and pulmonary blood circulation', 'Compare arteries, veins, and capillaries', 'Explain stomatal transpiration and phloem transport'],
     estimatedMinutes: 60,
-    diagramId: 'human-heart-circulation',
+    diagramId: 'human-heart',
   },
 
   // ================= CLASS 10 BIOLOGY (9 Chapters) =================
@@ -268,6 +269,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Asexual reproduction (binary fission, budding, vegetative propagation), sexual reproduction in flowering plants, pollination, and double fertilization.',
     keyObjectives: ['Compare binary fission, budding, and spore formation', 'Describe angiosperm flower parts and double fertilization'],
     estimatedMinutes: 50,
+    diagramId: 'flower-reproduction',
   },
   {
     id: 'bio-10-ch6',
@@ -279,6 +281,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'DNA double helix, chromosomes, genes, Mendel’s Laws of Segregation and Independent Assortment, co-dominance, incomplete dominance, and variation.',
     keyObjectives: ['Solve monohybrid and dihybrid Punnett squares', 'Explain Watson-Crick DNA model and continuous vs discontinuous variation'],
     estimatedMinutes: 55,
+    diagramId: 'dna-double-helix',
   },
   {
     id: 'bio-10-ch7',
@@ -290,6 +293,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Ecosystem components, food chains/webs, ecological pyramids, biogeochemical cycles (carbon & nitrogen), symbiosis, pollution, and conservation.',
     keyObjectives: ['Draw pyramids of energy and biomass', 'Explain global warming, acid rain, and eutrophication'],
     estimatedMinutes: 45,
+    diagramId: 'carbon-nitrogen-cycle',
   },
   {
     id: 'bio-10-ch8',
@@ -325,6 +329,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Base and derived SI quantities, scientific notation, vernier calipers, screw gauge, physical balance, stopwatch, and significant figures.',
     keyObjectives: ['Identify 7 SI base units', 'Calculate least count and zero error for vernier calipers and screw gauge'],
     estimatedMinutes: 50,
+    diagramId: 'vernier-micrometer',
   },
   {
     id: 'phy-9-ch2',
@@ -336,6 +341,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Rest and motion, scalars and vectors, speed, velocity, acceleration, distance-time graphs, and three equations of uniformly accelerated motion.',
     keyObjectives: ['Distinguish speed and velocity', 'Derive vf = vi + at, S = vit + ½at², 2aS = vf² - vi²', 'Interpret slope of distance-time and speed-time graphs'],
     estimatedMinutes: 60,
+    diagramId: 'kinematics-graphs',
   },
   {
     id: 'phy-9-ch3',
@@ -426,6 +432,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'SHM in mass-spring and simple pendulum, mechanical vs electromagnetic waves, transverse vs longitudinal waves, and v = fλ.',
     keyObjectives: ['Calculate time period of simple pendulum T = 2π√(l/g)', 'Relate frequency, wavelength, and wave speed', 'Explain reflection, refraction, and diffraction in ripple tank'],
     estimatedMinutes: 50,
+    diagramId: 'pendulum-shm-waves',
     visualConcept: 'wave-shm',
   },
   {
@@ -485,7 +492,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Magnetic field around a bar magnet and current-carrying solenoid, Right-Hand Grip Rule, Fleming Left-Hand Rule, DC motor, and electromagnetic induction.',
     keyObjectives: ['Trace magnetic field lines from North to South pole', 'Apply Fleming Left-Hand Rule for force on a conductor'],
     estimatedMinutes: 55,
-    diagramId: 'magnetic-fields-diagram',
+    diagramId: 'magnetic-fields-solenoid',
   },
   {
     id: 'phy-10-ch16',
@@ -497,6 +504,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Thermionic emission, cathode-ray oscilloscope (CRO), analogue vs digital electronics, and basic logic gates (AND, OR, NOT, NAND, NOR).',
     keyObjectives: ['Construct truth tables for basic logic gates', 'Describe components of CRO'],
     estimatedMinutes: 45,
+    diagramId: 'logic-gates',
   },
   {
     id: 'phy-10-ch17',
@@ -602,6 +610,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Oxidation and reduction, oxidation states, electrolytes, electrolytic cells, Nelson’s cell, galvanic/Daniel cell, and corrosion prevention.',
     keyObjectives: ['Assign oxidation numbers in compounds and ions', 'Explain electroplating and rust prevention'],
     estimatedMinutes: 55,
+    diagramId: 'electrolysis-cell',
   },
   {
     id: 'chm-9-ch8',
@@ -704,6 +713,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Metallurgical operations, Solvay process for sodium carbonate, manufacture of urea fertilizer, and petroleum fractional distillation.',
     keyObjectives: ['Trace Solvay process steps and raw materials', 'List petroleum fractions and industrial uses'],
     estimatedMinutes: 50,
+    diagramId: 'solvay-haber-industrial',
   },
 
   // ================= CLASS 9 MATHEMATICS (16 Units) =================
@@ -806,7 +816,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'SAS, ASA, SSS, and RHS congruence theorems and proofs relating equal sides and opposite angles of a triangle.',
     keyObjectives: ['Prove triangle congruence using SAS and ASA postulates'],
     estimatedMinutes: 50,
-    diagramId: 'math-geometry-theorems',
+    diagramId: 'geometry-theorems-figures',
   },
   {
     id: 'mth-9-ch10',
@@ -897,6 +907,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Set operations, Venn diagrams, De Morgan’s laws, relations & functions, alongside quadratic equations and the quadratic formula.',
     keyObjectives: ['Verify De Morgan’s laws via Venn diagrams', 'Solve quadratics using ax² + bx + c = 0 and quadratic formula'],
     estimatedMinutes: 65,
+    diagramId: 'venn-sets-demorgan',
   },
   {
     id: 'mth-10-ch18',
@@ -985,7 +996,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Perpendicular from centre bisects a chord, equal chords equidistant from centre, and collinearity of centres.',
     keyObjectives: ['Prove perpendicular chord bisector and equal distance theorems'],
     estimatedMinutes: 45,
-    diagramId: 'math-geometry-theorems',
+    diagramId: 'geometry-theorems-figures',
   },
   {
     id: 'mth-10-ch26',
@@ -1041,6 +1052,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Radian and degree measure, trigonometric ratios (sin, cos, tan, csc, sec, cot), fundamental identities, and angles of elevation/depression.',
     keyObjectives: ['Convert between degrees and radians', 'Prove sin²θ + cos²θ = 1 and derived identities'],
     estimatedMinutes: 60,
+    diagramId: 'trigonometry-ratios',
   },
 
   // ================= COMPUTER SCIENCE (Class 9 & 10 — 7 Chapters Each) =================
@@ -1087,6 +1099,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Data transmission modes (simplex, half/full duplex), guided vs unguided media, LAN/WAN topologies, OSI layers, and IP addressing.',
     keyObjectives: ['Compare star, bus, ring, and mesh topologies', 'Distinguish twisted pair, coaxial, and fiber-optic media'],
     estimatedMinutes: 55,
+    diagramId: 'network-topologies',
   },
   {
     id: 'cmp-9-ch5',
@@ -1187,6 +1200,7 @@ export const CHAPTERS: ChapterInfo[] = [
     summary: 'Boolean algebra, AND, OR, NOT, NAND, NOR, XOR gates, truth tables, and logic circuit expressions.',
     keyObjectives: ['Construct truth tables for multi-gate Boolean circuits', 'Explain universal property of NAND and NOR gates'],
     estimatedMinutes: 50,
+    diagramId: 'logic-gates',
   },
   {
     id: 'cmp-10-ch7',

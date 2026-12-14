@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpen, CheckCircle2, Circle, ClipboardCheck, Clock, ExternalLink, Eye, Sparkles } from 'lucide-react';
+import { BookOpen, CheckCircle2, Circle, ClipboardCheck, Clock, ExternalLink, Eye, FileSpreadsheet, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ConceptVisualizer } from '../../components/ConceptVisualizer';
 import { ScientificSvgRenderer } from '../../components/ScientificSvgRenderer';
 import { useEdu } from '../../context/EduContext';
 import { CURATED_STUDY_NOTES } from '../../data/studyNotes';
+import { getChapterTos, getSubjectTos } from '../../data/syllabusTos';
 import type { ClassLevel, DiagramAnnotation, SubjectId } from '../../types/edu';
 
 export const SubjectsPage: React.FC = () => {
@@ -26,12 +27,24 @@ export const SubjectsPage: React.FC = () => {
   const [subjectFilter, setSubjectFilter] = useState<'all' | SubjectId>('all');
   const [expandedVisualId, setExpandedVisualId] = useState<string | null>(null);
   const [previewAnn, setPreviewAnn] = useState<DiagramAnnotation | null>(null);
+  const [showTosPanel, setShowTosPanel] = useState(false);
   const navigate = useNavigate();
 
   const availableSubjects = useMemo(() => {
     if (classFilter === 'all') return allSubjects;
     return allSubjects.filter((s) => s.classLevels.includes(classFilter));
   }, [allSubjects, classFilter]);
+
+  const activeTos = useMemo(() => {
+    if (subjectFilter === 'all') return null;
+    const effectiveClass: ClassLevel =
+      classFilter !== 'all'
+        ? classFilter
+        : subjectFilter === 'pakistan-studies'
+        ? '10'
+        : '9';
+    return getSubjectTos(effectiveClass, subjectFilter);
+  }, [classFilter, subjectFilter]);
 
   const filtered = useMemo(() => {
     return allChapters.filter((c) => {
@@ -86,6 +99,64 @@ export const SubjectsPage: React.FC = () => {
         </div>
       </div>
 
+      {activeTos && (
+        <div className="rounded-2xl border border-sky-500/30 bg-sky-500/5 p-5 dark:bg-[#0D1B2D] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-[#28C7F7] flex items-center gap-1.5">
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                <span>Sindh Board Table of Specifications (ToS) — Class {activeTos.classLevel} {t(activeTos.subject)}</span>
+              </p>
+              <p className="text-xs text-slate-600 dark:text-[#A8B7CA] mt-0.5">
+                {activeTos.boardAuthority} · Total: {activeTos.totalMarks} Marks ({activeTos.theoryMarks} Theory{activeTos.practicalMarks > 0 ? ` + ${activeTos.practicalMarks} Practical` : ''}) · {activeTos.examDuration}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowTosPanel((v) => !v)}
+                className="rounded-lg border border-sky-500/40 bg-white dark:bg-[#12243A] px-3 py-1.5 text-xs font-semibold text-sky-700 dark:text-[#28C7F7]"
+              >
+                {showTosPanel ? 'Hide Paper Blueprint' : 'View ToS & Paper Blueprint'}
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/app/intelligence')}
+                className="rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+              >
+                Full ToS Matrix →
+              </button>
+            </div>
+          </div>
+
+          {showTosPanel && (
+            <div className="grid gap-3 md:grid-cols-4 pt-2 border-t border-sky-500/20 text-xs">
+              <div className="rounded-xl bg-white p-3 dark:bg-[#12243A] border border-slate-200 dark:border-[#1E3554]">
+                <p className="font-bold text-slate-900 dark:text-white">{activeTos.sectionA.title}</p>
+                <p className="font-mono text-sky-600 dark:text-[#28C7F7] font-bold mt-0.5">{activeTos.sectionA.marks} Marks ({activeTos.sectionA.pct}%)</p>
+                <p className="text-slate-500 dark:text-[#A8B7CA] mt-1">{activeTos.sectionA.detail}</p>
+              </div>
+              <div className="rounded-xl bg-white p-3 dark:bg-[#12243A] border border-slate-200 dark:border-[#1E3554]">
+                <p className="font-bold text-slate-900 dark:text-white">{activeTos.sectionB.title}</p>
+                <p className="font-mono text-sky-600 dark:text-[#28C7F7] font-bold mt-0.5">{activeTos.sectionB.marks} Marks ({activeTos.sectionB.pct}%)</p>
+                <p className="text-slate-500 dark:text-[#A8B7CA] mt-1">{activeTos.sectionB.detail}</p>
+              </div>
+              <div className="rounded-xl bg-white p-3 dark:bg-[#12243A] border border-slate-200 dark:border-[#1E3554]">
+                <p className="font-bold text-slate-900 dark:text-white">{activeTos.sectionC.title}</p>
+                <p className="font-mono text-sky-600 dark:text-[#28C7F7] font-bold mt-0.5">{activeTos.sectionC.marks} Marks ({activeTos.sectionC.pct}%)</p>
+                <p className="text-slate-500 dark:text-[#A8B7CA] mt-1">{activeTos.sectionC.detail}</p>
+              </div>
+              <div className="rounded-xl bg-white p-3 dark:bg-[#12243A] border border-slate-200 dark:border-[#1E3554] space-y-1">
+                <p className="font-bold text-slate-900 dark:text-white">SLO Cognitive Split</p>
+                <p className="text-slate-600 dark:text-slate-300">Knowledge: <span className="font-mono font-bold">{activeTos.sloDomains.knowledgePct}%</span></p>
+                <p className="text-slate-600 dark:text-slate-300">Understanding: <span className="font-mono font-bold">{activeTos.sloDomains.understandingPct}%</span></p>
+                <p className="text-slate-600 dark:text-slate-300">Application: <span className="font-mono font-bold">{activeTos.sloDomains.applicationPct}%</span></p>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="grid gap-4 md:grid-cols-2">
         {filtered.map((ch) => {
           const isDone = completedChapterIds.includes(ch.id);
@@ -93,6 +164,7 @@ export const SubjectsPage: React.FC = () => {
           const linkedDiagram = ch.diagramId ? allDiagrams.find((d) => d.id === ch.diagramId) : null;
           const curatedNote = CURATED_STUDY_NOTES.find((n) => n.chapterId === ch.id) || null;
           const resources = chapterResources.filter((r) => r.chapterId === ch.id);
+          const chTos = getChapterTos(ch.id);
           const isVisualOpen = expandedVisualId === ch.id;
 
           return (
@@ -109,6 +181,16 @@ export const SubjectsPage: React.FC = () => {
                     <h3 className="mt-1 font-display text-base font-bold text-slate-900 dark:text-[#F8FAFC]">
                       {language === 'ur' ? ch.titleUr : ch.title}
                     </h3>
+                    {chTos && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span className="rounded bg-sky-500/15 px-2 py-0.5 font-mono font-bold text-sky-700 dark:text-[#28C7F7]">
+                          ~{chTos.approxMarks} Marks ({chTos.weightagePct}%)
+                        </span>
+                        <span className="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-600 dark:bg-[#0D1B2D] dark:text-[#A8B7CA]">
+                          SLO: {chTos.sloFocus.join(' + ')}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {!isDone && (

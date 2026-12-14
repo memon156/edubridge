@@ -15,6 +15,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { PublicLayout } from '../components/PublicLayout';
 import { useEdu } from '../context/EduContext';
+import { submitContactMessageToFirestore } from '../lib/firestoreStore';
 
 const FAQS = [
   {
@@ -50,24 +51,18 @@ export const LandingPage: React.FC = () => {
     setContactStatus('sending');
     setContactError('');
     try {
-      const res = await fetch('/api/contact', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: contactName, email: contactEmail, message: contactMessage }),
+      await submitContactMessageToFirestore({
+        name: contactName,
+        email: contactEmail,
+        message: contactMessage,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setContactStatus('error');
-        setContactError(data.error || 'Could not send message.');
-        return;
-      }
       setContactStatus('sent');
       setContactName('');
       setContactEmail('');
       setContactMessage('');
-    } catch {
+    } catch (err: unknown) {
       setContactStatus('error');
-      setContactError('Network error while submitting contact form.');
+      setContactError(err instanceof Error ? err.message : 'Network error while submitting contact form.');
     }
   }
 

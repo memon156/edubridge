@@ -1,0 +1,407 @@
+{
+  "entities": {
+    "UserState": {
+      "title": "UserState",
+      "description": "Authenticated student profile, study preferences, gamification state, and bounded progress arrays.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Student display name.",
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Student verified email address (PII, owner/admin only).",
+          "maxLength": 160
+        },
+        "classLevel": {
+          "type": "string",
+          "enum": ["9", "10"],
+          "description": "Active Sindh Board Matric class level."
+        },
+        "board": {
+          "type": "string",
+          "description": "Selected examination board.",
+          "maxLength": 80
+        },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Optional profile avatar URL.",
+          "maxLength": 500
+        },
+        "targetExamDate": {
+          "type": "string",
+          "description": "Target annual board exam date YYYY-MM-DD.",
+          "maxLength": 32
+        },
+        "dailyGoalMinutes": {
+          "type": "number",
+          "description": "Daily study goal in minutes (15 to 480)."
+        },
+        "studyStreakDays": {
+          "type": "number",
+          "description": "Consecutive active study days."
+        },
+        "lastActiveDate": {
+          "type": "string",
+          "description": "Last active calendar day YYYY-MM-DD.",
+          "maxLength": 32
+        },
+        "xp": {
+          "type": "number",
+          "description": "Total earned experience points."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "ur"],
+          "description": "UI language preference."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["dark", "light"],
+          "description": "Color theme preference."
+        },
+        "completedChapterIds": {
+          "type": "array",
+          "description": "Bounded list of completed syllabus chapter IDs (max 150)."
+        },
+        "inProgressChapterIds": {
+          "type": "array",
+          "description": "Bounded list of in-progress chapter IDs (max 150)."
+        },
+        "savedPaperIds": {
+          "type": "array",
+          "description": "Bounded list of bookmarked past paper IDs (max 200)."
+        },
+        "bookmarkedTextbookIds": {
+          "type": "array",
+          "description": "Bounded list of bookmarked textbook IDs (max 100)."
+        },
+        "bookmarkedQuestionIds": {
+          "type": "array",
+          "description": "Bounded list of bookmarked solved question IDs (max 300)."
+        },
+        "bookmarkedFormulaIds": {
+          "type": "array",
+          "description": "Bounded list of bookmarked formula IDs (max 100)."
+        },
+        "bookmarkedNoteIds": {
+          "type": "array",
+          "description": "Bounded list of bookmarked study note IDs (max 200)."
+        },
+        "unlockedAchievements": {
+          "type": "array",
+          "description": "Bounded list of unlocked achievement IDs (max 50)."
+        },
+        "dailyChallenges": {
+          "type": "object",
+          "description": "Map of recent daily challenge completions keyed by YYYY-MM-DD (max 60)."
+        },
+        "recentOpened": {
+          "type": "array",
+          "description": "Bounded list of recently opened workspace items (max 25)."
+        },
+        "notifications": {
+          "type": "array",
+          "description": "Bounded list of recent user notifications (max 50)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["uid", "name", "email", "classLevel", "board", "createdAt", "updatedAt"]
+    },
+    "StudentNote": {
+      "title": "StudentNote",
+      "description": "Personal study note saved by a student in Notes Library.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "subject": { "type": "string", "maxLength": 40 },
+        "classLevel": { "type": "string", "enum": ["9", "10"] },
+        "chapter": { "type": "string", "maxLength": 120 },
+        "folder": { "type": "string", "maxLength": 80 },
+        "tags": { "type": "array", "description": "Bounded tags array (max 15)." },
+        "content": { "type": "string", "maxLength": 20000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "subject", "classLevel", "content", "createdAt", "updatedAt"]
+    },
+    "StudyTask": {
+      "title": "StudyTask",
+      "description": "Study planner task owned by a student.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 40 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "completed": { "type": "boolean" },
+        "priority": { "type": "string", "enum": ["high", "medium", "low"] },
+        "source": { "type": "string", "enum": ["manual", "quiz-mistake", "ai-plan"] },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "subject", "dueDate", "completed", "priority", "source", "createdAt", "updatedAt"]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Completed practice quiz or mock exam summary record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "date": { "type": "string", "maxLength": 40 },
+        "classLevel": { "type": "string", "enum": ["9", "10", "all"] },
+        "subject": { "type": "string", "maxLength": 40 },
+        "totalQuestions": { "type": "number" },
+        "correctCount": { "type": "number" },
+        "percentage": { "type": "number" },
+        "durationSeconds": { "type": "number" },
+        "timedMode": { "type": "boolean" },
+        "mode": { "type": "string", "maxLength": 30 },
+        "weakTopics": { "type": "array", "description": "Bounded weak topic names (max 25)." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "date", "classLevel", "subject", "totalQuestions", "correctCount", "percentage", "durationSeconds", "timedMode", "createdAt"]
+    },
+    "StudySessionLog": {
+      "title": "StudySessionLog",
+      "description": "Logged student study session entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "date": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "maxLength": 40 },
+        "minutes": { "type": "number" },
+        "activity": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "date", "subject", "minutes", "activity", "createdAt"]
+    },
+    "AiConversationThread": {
+      "title": "AiConversationThread",
+      "description": "AI Study Assistant conversation thread synced to the student account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "subject": { "type": "string", "maxLength": 40 },
+        "classLevel": { "type": "string", "enum": ["9", "10", "general"] },
+        "messages": { "type": "array", "description": "Bounded list of message objects (max 100)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "subject", "classLevel", "messages", "createdAt", "updatedAt"]
+    },
+    "PastPaperRecord": {
+      "title": "PastPaperRecord",
+      "description": "Published or student-submitted Sindh Board past paper or model paper entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 40 },
+        "classLevel": { "type": "string", "enum": ["9", "10"] },
+        "board": { "type": "string", "maxLength": 80 },
+        "year": { "type": "number" },
+        "examType": { "type": "string", "maxLength": 60 },
+        "verificationStatus": { "type": "string", "maxLength": 40 },
+        "sourceLabel": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "url": { "type": "string", "maxLength": 500 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "fileSizeBytes": { "type": "number" },
+        "language": { "type": "string", "enum": ["English", "Urdu", "Sindhi"] },
+        "solutionStatus": { "type": "string", "enum": ["Solved", "Unsolved", "Marking Scheme"] },
+        "isRepeated": { "type": "boolean" },
+        "contentStatus": { "type": "string", "enum": ["draft", "under-review", "verified", "published"] },
+        "tags": { "type": "array", "description": "Bounded tags (max 12)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "subject", "classLevel", "board", "year", "examType", "verificationStatus", "sourceLabel", "description", "contentStatus", "createdAt", "updatedAt"]
+    },
+    "TextbookRecord": {
+      "title": "TextbookRecord",
+      "description": "Curated or uploaded STBB textbook record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "titleUr": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 40 },
+        "classLevel": { "type": "string", "enum": ["9", "10"] },
+        "board": { "type": "string", "maxLength": 80 },
+        "edition": { "type": "string", "maxLength": 120 },
+        "language": { "type": "string", "enum": ["English", "Urdu", "Sindhi"] },
+        "description": { "type": "string", "maxLength": 2000 },
+        "pdfUrl": { "type": "string", "maxLength": 500 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "fileSizeBytes": { "type": "number" },
+        "chaptersList": { "type": "array", "description": "Bounded chapter list (max 40)." },
+        "availability": { "type": "string", "enum": ["uploaded-pdf", "chapter-guide", "not-uploaded"] },
+        "contentStatus": { "type": "string", "enum": ["draft", "under-review", "verified", "published"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "subject", "classLevel", "board", "edition", "language", "description", "availability", "contentStatus", "createdAt", "updatedAt"]
+    },
+    "CuratedContentRecord": {
+      "title": "CuratedContentRecord",
+      "description": "Admin-managed syllabus items, MCQs, Q&A, structured notes, diagrams, resources, or daily overrides.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "contentStatus": { "type": "string", "enum": ["draft", "under-review", "verified", "published"] },
+        "title": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "contentStatus", "createdAt", "updatedAt"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Public platform announcements, upload toggle, and gamification configuration.",
+      "type": "object",
+      "properties": {
+        "platformAnnouncement": { "type": "string", "maxLength": 500 },
+        "allowStudentUploads": { "type": "boolean" },
+        "maintenanceNotice": { "type": "string", "maxLength": 500 },
+        "xpPerChapter": { "type": "number" },
+        "xpPerQuizCorrect": { "type": "number" },
+        "xpPerDailyCorrect": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["platformAnnouncement", "allowStudentUploads", "maintenanceNotice", "updatedAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "User feedback or archive contribution submitted from Contact page (readable only by admins).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 3000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "message", "createdAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Server/Console provisioned admin membership record keyed by UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserState" },
+      "description": "Private student profile and workspace state."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudentNote" },
+      "description": "Student personal study notes."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/StudyTask" },
+      "description": "Student study planner tasks."
+    },
+    "/users/{userId}/quizAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Student quiz and mock exam attempts."
+    },
+    "/users/{userId}/studySessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/StudySessionLog" },
+      "description": "Student logged study sessions."
+    },
+    "/users/{userId}/conversations/{threadId}": {
+      "schema": { "$ref": "#/entities/AiConversationThread" },
+      "description": "Student AI assistant conversation threads."
+    },
+    "/papers/{paperId}": {
+      "schema": { "$ref": "#/entities/PastPaperRecord" },
+      "description": "Published or student-contributed past papers metadata."
+    },
+    "/textbooks/{textbookId}": {
+      "schema": { "$ref": "#/entities/TextbookRecord" },
+      "description": "Published or student-contributed STBB textbooks metadata."
+    },
+    "/customSubjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/CuratedContentRecord" },
+      "description": "Admin-added custom subjects."
+    },
+    "/customChapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/CuratedContentRecord" },
+      "description": "Admin-added custom syllabus chapters."
+    },
+    "/adminNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/CuratedContentRecord" },
+      "description": "Admin-published 12-section structured notes."
+    },
+    "/shortLongQuestions/{qaId}": {
+      "schema": { "$ref": "#/entities/CuratedContentRecord" },
+      "description": "Admin-published Section B/C solved Q&A."
+    },
+    "/adminMcqs/{mcqId}": {
+      "schema": { "$ref": "#/entities/CuratedContentRecord" },
+      "description": "Admin-published practice MCQs."
+    },
+    "/adminDiagrams/{diagramId}": {
+      "schema": { "$ref": "#/entities/CuratedContentRecord" },
+      "description": "Admin-published diagram metadata."
+    },
+    "/chapterResources/{resourceId}": {
+      "schema": { "$ref": "#/entities/CuratedContentRecord" },
+      "description": "Admin-curated chapter links and guides."
+    },
+    "/diagramNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/CuratedContentRecord" },
+      "description": "Admin-curated diagram drawing tips."
+    },
+    "/dailyChallengeOverrides/{dateId}": {
+      "schema": { "$ref": "#/entities/CuratedContentRecord" },
+      "description": "Admin-scheduled daily challenge question sets."
+    },
+    "/platformSettings/{docId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Platform-wide configuration and announcements."
+    },
+    "/contactMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Contact form submissions readable only by admins."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Admin access registry managed outside client self-signup."
+    }
+  }
+}

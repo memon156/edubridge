@@ -740,6 +740,549 @@ export const ScientificSvgRenderer: React.FC<Props> = ({
         </g>
       )}
 
+      {diagram.renderType === 'enzyme-lock-key' && (
+        <g>
+          {/* Top Stage: Lock & Key Model */}
+          <text x="65" y="92" fill="#0F172A" fontSize="13" fontWeight="700">1. Lock-and-Key Catalysis Mechanism</text>
+          {/* Substrate */}
+          <polygon points="85,155 155,155 155,195 135,195 120,215 105,195 85,195" fill="#FDE047" stroke="#CA8A04" strokeWidth="2.5" />
+          <text x="90" y="145" fill="#854D0E" fontSize="12" fontWeight="700">Substrate</text>
+          {/* Free Enzyme */}
+          <path d="M170,225 L205,225 L225,250 L245,225 L285,225 A65,55 0 1,1 170,225 Z" fill="#BAE6FD" stroke="#0284C7" strokeWidth="2.5" />
+          <text x="195" y="295" fill="#0369A1" fontSize="12" fontWeight="700">Enzyme</text>
+          {/* Arrow 1 */}
+          <line x1="295" y1="240" x2="328" y2="240" stroke="#334155" strokeWidth="3" />
+          <polygon points="326,234 338,240 326,246" fill="#334155" />
+          {/* ES Complex */}
+          <path d="M342,225 L368,225 L385,248 L402,225 L438,225 A58,50 0 1,1 342,225 Z" fill="#BAE6FD" stroke="#0284C7" strokeWidth="2.5" />
+          <polygon points="362,188 408,188 408,225 400,225 385,245 370,225 362,225" fill="#FDE047" stroke="#CA8A04" strokeWidth="2.5" />
+          <text x="348" y="300" fill="#1E3A8A" fontSize="12" fontWeight="700">ES Complex</text>
+          {/* Arrow 2 */}
+          <line x1="452" y1="240" x2="488" y2="240" stroke="#334155" strokeWidth="3" />
+          <polygon points="486,234 498,240 486,246" fill="#334155" />
+          {/* Unchanged Enzyme + 2 Products */}
+          <path d="M510,245 L535,245 L555,268 L575,245 L610,245 A55,46 0 1,1 510,245 Z" fill="#BAE6FD" stroke="#0284C7" strokeWidth="2.5" />
+          <rect x="605" y="155" width="38" height="28" rx="6" fill="#86EFAC" stroke="#15803D" strokeWidth="2" />
+          <rect x="652" y="180" width="38" height="28" rx="6" fill="#A7F3D0" stroke="#047857" strokeWidth="2" />
+          <text x="595" y="145" fill="#166534" fontSize="12" fontWeight="700">Products</text>
+
+          {/* Bottom Chart: Activation Energy */}
+          <text x="65" y="348" fill="#0F172A" fontSize="13" fontWeight="700">2. Effect on Activation Energy (Ea)</text>
+          <line x1="120" y1="468" x2="640" y2="468" stroke="#334155" strokeWidth="2.5" />
+          <line x1="120" y1="365" x2="120" y2="468" stroke="#334155" strokeWidth="2.5" />
+          <path d="M135,430 C240,430 295,355 380,355 C465,355 510,452 620,452" fill="none" stroke="#DC2626" strokeWidth="3" strokeDasharray="6 4" />
+          <path d="M135,430 C240,430 295,395 380,395 C465,395 510,452 620,452" fill="none" stroke="#059669" strokeWidth="3.5" />
+          <text x="410" y="372" fill="#B91C1C" fontSize="11" fontWeight="700">Without Enzyme (High Ea)</text>
+          <text x="415" y="422" fill="#047857" fontSize="11" fontWeight="700">With Enzyme (Lower Ea)</text>
+        </g>
+      )}
+
+      {diagram.renderType === 'nephron' && (
+        <g>
+          {/* Bowman's Capsule & Glomerulus */}
+          <path d="M195,125 A45,45 0 1,0 195,210" fill="#FEF3C7" stroke="#D97706" strokeWidth="4" />
+          <circle cx="170" cy="167" r="24" fill="#FCA5A5" stroke="#DC2626" strokeWidth="2.5" />
+          <path d="M155,160 Q170,150 182,167 Q168,180 156,170" fill="none" stroke="#991B1B" strokeWidth="2.5" />
+          <line x1="90" y1="145" x2="150" y2="155" stroke="#DC2626" strokeWidth="5" />
+          {/* PCT -> Loop of Henle -> DCT */}
+          <path
+            d="M195,167 Q250,130 295,170 Q335,200 345,255 L345,380 A40,40 0 0,0 425,380 L425,245 Q445,145 505,175 Q550,200 595,180"
+            fill="none"
+            stroke="#F59E0B"
+            strokeWidth="16"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M195,167 Q250,130 295,170 Q335,200 345,255 L345,380 A40,40 0 0,0 425,380 L425,245 Q445,145 505,175 Q550,200 595,180"
+            fill="none"
+            stroke="#FFFBEB"
+            strokeWidth="8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {/* Collecting Duct */}
+          <rect x="600" y="130" width="28" height="325" rx="8" fill="#FDE68A" stroke="#B45309" strokeWidth="3" />
+          <line x1="595" y1="180" x2="602" y2="180" stroke="#B45309" strokeWidth="8" />
+          <text x="115" y="102" fill="#991B1B" fontSize="12" fontWeight="700">1. Filtration</text>
+          <text x="255" y="118" fill="#B45309" fontSize="12" fontWeight="700">2. Reabsorption (PCT)</text>
+          <text x="330" y="455" fill="#92400E" fontSize="12" fontWeight="700">Loop of Henle (Cortex → Medulla)</text>
+          <text x="452" y="128" fill="#0369A1" fontSize="12" fontWeight="700">3. Secretion (DCT)</text>
+          <text x="560" y="476" fill="#92400E" fontSize="12" fontWeight="700">To Renal Pelvis ↓</text>
+        </g>
+      )}
+
+      {diagram.renderType === 'reflex-arc' && (
+        <g>
+          {/* Spinal Cord Cross-section */}
+          <ellipse cx="555" cy="255" rx="125" ry="155" fill="#F1F5F9" stroke="#475569" strokeWidth="3" />
+          {/* Butterfly Gray Matter */}
+          <path
+            d="M520,165 Q545,215 555,215 Q565,215 590,165 Q615,215 585,255 Q615,295 590,345 Q565,295 555,295 Q545,295 520,345 Q495,295 525,255 Q495,215 520,165 Z"
+            fill="#CBD5E1"
+            stroke="#64748B"
+            strokeWidth="2.5"
+          />
+          <text x="495" y="92" fill="#0F172A" fontSize="13" fontWeight="700">Spinal Cord (CNS)</text>
+          {/* Skin Receptor */}
+          <rect x="75" y="120" width="90" height="72" rx="12" fill="#FECDD3" stroke="#E11D48" strokeWidth="2.5" />
+          <text x="88" y="110" fill="#9F1239" fontSize="12" fontWeight="700">Hot Stimulus</text>
+          {/* Sensory Neuron (Dorsal Root) */}
+          <path d="M165,155 Q335,140 520,195" fill="none" stroke="#0284C7" strokeWidth="4" />
+          <circle cx="335" cy="146" r="14" fill="#BAE6FD" stroke="#0284C7" strokeWidth="2.5" />
+          <text x="275" y="122" fill="#0369A1" fontSize="11" fontWeight="700">Dorsal Root Ganglion</text>
+          {/* Interneuron */}
+          <line x1="520" y1="195" x2="525" y2="310" stroke="#7C3AED" strokeWidth="4.5" strokeDasharray="5 3" />
+          {/* Motor Neuron (Ventral Root) */}
+          <path d="M525,310 Q345,355 175,365" fill="none" stroke="#059669" strokeWidth="4" />
+          {/* Effector Muscle */}
+          <ellipse cx="125" cy="365" rx="58" ry="34" fill="#FCA5A5" stroke="#B91C1C" strokeWidth="2.5" />
+          <text x="86" y="420" fill="#991B1B" fontSize="12" fontWeight="700">Effector (Contracts)</text>
+        </g>
+      )}
+
+      {diagram.renderType === 'flower-reproduction' && (
+        <g>
+          {/* Pedicel & Receptacle */}
+          <rect x="366" y="400" width="28" height="75" fill="#22C55E" stroke="#15803D" strokeWidth="2.5" />
+          <ellipse cx="380" cy="395" rx="55" ry="20" fill="#4ADE80" stroke="#15803D" strokeWidth="2.5" />
+          {/* Sepals */}
+          <path d="M335,392 Q265,415 235,365 Q285,368 335,382 Z" fill="#16A34A" stroke="#14532D" strokeWidth="2" />
+          <path d="M425,392 Q495,415 525,365 Q475,368 425,382 Z" fill="#16A34A" stroke="#14532D" strokeWidth="2" />
+          {/* Petals */}
+          <path d="M335,382 C205,345 140,185 235,120 C295,135 335,235 350,350 Z" fill="#FBCFE8" fillOpacity="0.85" stroke="#DB2777" strokeWidth="2.5" />
+          <path d="M425,382 C555,345 620,185 525,120 C465,135 425,235 410,350 Z" fill="#FBCFE8" fillOpacity="0.85" stroke="#DB2777" strokeWidth="2.5" />
+          {/* Stamens (Filaments + Anthers) */}
+          <path d="M342,355 Q285,265 245,180" fill="none" stroke="#CA8A04" strokeWidth="4" />
+          <ellipse cx="242" cy="172" rx="18" ry="10" transform="rotate(-25 242 172)" fill="#FACC15" stroke="#854D0E" strokeWidth="2" />
+          <path d="M418,355 Q475,265 515,180" fill="none" stroke="#CA8A04" strokeWidth="4" />
+          <ellipse cx="518" cy="172" rx="18" ry="10" transform="rotate(25 518 172)" fill="#FACC15" stroke="#854D0E" strokeWidth="2" />
+          {/* Central Carpel (Stigma, Style, Ovary, Ovules) */}
+          <ellipse cx="380" cy="340" rx="46" ry="52" fill="#BBF7D0" stroke="#15803D" strokeWidth="3" />
+          <rect x="368" y="140" width="24" height="158" rx="8" fill="#86EFAC" stroke="#15803D" strokeWidth="2.5" />
+          <ellipse cx="380" cy="132" rx="30" ry="12" fill="#4ADE80" stroke="#14532D" strokeWidth="2.5" />
+          {[320, 345, 368].map((oy) => (
+            <g key={oy}>
+              <circle cx="364" cy={oy} r="7" fill="#FEF08A" stroke="#A16207" strokeWidth="1.5" />
+              <circle cx="396" cy={oy} r="7" fill="#FEF08A" stroke="#A16207" strokeWidth="1.5" />
+            </g>
+          ))}
+        </g>
+      )}
+
+      {diagram.renderType === 'dna-helix' && (
+        <g>
+          {/* Double Helix Strands */}
+          <path
+            d="M175,105 C265,165 325,185 325,225 C325,265 175,305 175,350 C175,395 265,420 325,465"
+            fill="none"
+            stroke="#0284C7"
+            strokeWidth="8"
+            strokeLinecap="round"
+          />
+          <path
+            d="M325,105 C235,165 175,185 175,225 C175,265 325,305 325,350 C325,395 235,420 175,465"
+            fill="none"
+            stroke="#4F46E5"
+            strokeWidth="8"
+            strokeLinecap="round"
+          />
+          {/* Base Pair Rungs */}
+          {[
+            [185, 130, 315, '#DC2626', 'A = T'],
+            [180, 225, 320, '#DC2626', 'A = T'],
+            [210, 275, 290, '#059669', 'G ≡ C'],
+            [180, 345, 320, '#059669', 'G ≡ C'],
+            [210, 415, 290, '#DC2626', 'T = A'],
+          ].map(([x1, y, x2, col, txt], i) => (
+            <g key={i}>
+              <line x1={Number(x1)} y1={Number(y)} x2={Number(x2)} y2={Number(y)} stroke={String(col)} strokeWidth="4" />
+              <rect x="228" y={Number(y) - 10} width="46" height="20" rx="4" fill="#FFFFFF" stroke={String(col)} strokeWidth="1.5" />
+              <text x="234" y={Number(y) + 4} fill={String(col)} fontSize="11" fontWeight="700">{txt}</text>
+            </g>
+          ))}
+
+          {/* Right Zoomed Nucleotide */}
+          <rect x="425" y="135" width="275" height="260" rx="16" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="2" />
+          <text x="448" y="168" fill="#0F172A" fontSize="13" fontWeight="700">Single Nucleotide Monomer</text>
+          <circle cx="485" cy="245" r="24" fill="#FDE047" stroke="#CA8A04" strokeWidth="2.5" />
+          <text x="477" y="250" fill="#854D0E" fontSize="13" fontWeight="800">P</text>
+          <line x1="509" y1="245" x2="540" y2="265" stroke="#475569" strokeWidth="3" />
+          <polygon points="575,235 605,258 594,295 556,295 545,258" fill="#BAE6FD" stroke="#0284C7" strokeWidth="2.5" />
+          <text x="562" y="275" fill="#0369A1" fontSize="11" fontWeight="700">Sugar</text>
+          <line x1="605" y1="258" x2="635" y2="258" stroke="#475569" strokeWidth="3" />
+          <rect x="635" y="238" width="48" height="40" rx="8" fill="#FCA5A5" stroke="#DC2626" strokeWidth="2.5" />
+          <text x="644" y="263" fill="#991B1B" fontSize="12" fontWeight="700">Base</text>
+          <text x="455" y="345" fill="#475569" fontSize="11" fontWeight="600">Purines: A, G | Pyrimidines: T, C</text>
+        </g>
+      )}
+
+      {diagram.renderType === 'carbon-nitrogen-cycle' && (
+        <g>
+          <line x1="380" y1="80" x2="380" y2="475" stroke="#CBD5E1" strokeWidth="2" strokeDasharray="6 4" />
+          {/* Left: Carbon Cycle */}
+          <text x="115" y="95" fill="#047857" fontSize="14" fontWeight="700">1. Carbon Cycle (CO₂)</text>
+          <rect x="120" y="120" width="160" height="42" rx="10" fill="#E0F2FE" stroke="#0284C7" strokeWidth="2.5" />
+          <text x="148" y="146" fill="#0369A1" fontSize="13" fontWeight="700">Atmospheric CO₂</text>
+          <path d="M150,162 L135,280" stroke="#059669" strokeWidth="3.5" />
+          <polygon points="129,278 135,292 142,278" fill="#059669" />
+          <rect x="75" y="295" width="125" height="48" rx="10" fill="#BBF7D0" stroke="#15803D" strokeWidth="2.5" />
+          <text x="90" y="324" fill="#14532D" fontSize="12" fontWeight="700">Green Plants</text>
+          <rect x="225" y="295" width="125" height="48" rx="10" fill="#FDE68A" stroke="#B45309" strokeWidth="2.5" />
+          <text x="235" y="324" fill="#78350F" fontSize="11" fontWeight="700">Respiration / Fuel</text>
+          <path d="M265,295 L250,175" stroke="#DC2626" strokeWidth="3.5" />
+          <polygon points="244,178 249,163 257,177" fill="#DC2626" />
+
+          {/* Right: Nitrogen Cycle */}
+          <text x="485" y="95" fill="#4338CA" fontSize="14" fontWeight="700">2. Nitrogen Cycle (N₂)</text>
+          <rect x="480" y="120" width="170" height="42" rx="10" fill="#E0E7FF" stroke="#4338CA" strokeWidth="2.5" />
+          <text x="505" y="146" fill="#312E81" fontSize="13" fontWeight="700">Atmospheric N₂ (78%)</text>
+          <path d="M515,162 L495,280" stroke="#4F46E5" strokeWidth="3.5" />
+          <polygon points="489,278 495,292 502,278" fill="#4F46E5" />
+          <rect x="425" y="295" width="145" height="55" rx="10" fill="#DCFCE7" stroke="#15803D" strokeWidth="2.5" />
+          <text x="438" y="318" fill="#14532D" fontSize="11" fontWeight="700">NH₃ → NO₂⁻ → NO₃⁻</text>
+          <text x="448" y="335" fill="#166534" fontSize="10" fontWeight="600">(Nitrification)</text>
+          <rect x="485" y="395" width="165" height="46" rx="10" fill="#FEF3C7" stroke="#D97706" strokeWidth="2.5" />
+          <text x="505" y="423" fill="#92400E" fontSize="12" fontWeight="700">Plant &amp; Animal Proteins</text>
+          <path d="M615,395 L615,175" stroke="#DC2626" strokeWidth="3.5" strokeDasharray="5 3" />
+          <polygon points="609,178 615,163 621,178" fill="#DC2626" />
+        </g>
+      )}
+
+      {diagram.renderType === 'vernier-micrometer' && (
+        <g>
+          {/* Top: Vernier Calipers */}
+          <text x="70" y="92" fill="#0F172A" fontSize="13" fontWeight="700">1. Vernier Calipers (Least Count = 0.1 mm / 0.01 cm)</text>
+          <rect x="130" y="135" width="490" height="42" rx="4" fill="#E2E8F0" stroke="#334155" strokeWidth="2.5" />
+          <polygon points="130,135 162,135 162,250 130,210" fill="#CBD5E1" stroke="#334155" strokeWidth="2.5" />
+          <polygon points="195,177 225,177 225,250 195,210" fill="#BAE6FD" stroke="#0284C7" strokeWidth="2.5" />
+          <rect x="195" y="177" width="185" height="42" rx="4" fill="#E0F2FE" stroke="#0284C7" strokeWidth="2.5" />
+          {Array.from({ length: 20 }).map((_, i) => (
+            <line key={i} x1={165 + i * 20} y1="165" x2={165 + i * 20} y2="177" stroke="#0F172A" strokeWidth="1.5" />
+          ))}
+          {Array.from({ length: 11 }).map((_, i) => (
+            <line key={i} x1={210 + i * 15} y1="177" x2={210 + i * 15} y2="192" stroke="#0369A1" strokeWidth="1.8" />
+          ))}
+
+          {/* Bottom: Micrometer Screw Gauge */}
+          <text x="70" y="302" fill="#0F172A" fontSize="13" fontWeight="700">2. Micrometer Screw Gauge (Least Count = 0.01 mm)</text>
+          <path d="M165,335 C120,335 110,455 215,465 C295,470 335,435 335,385 L305,385 C305,420 265,438 215,435 C155,432 145,365 180,365 Z" fill="#CBD5E1" stroke="#334155" strokeWidth="2.5" />
+          <rect x="200" y="352" width="38" height="26" fill="#94A3B8" stroke="#334155" strokeWidth="2" />
+          <rect x="285" y="352" width="110" height="26" fill="#E2E8F0" stroke="#334155" strokeWidth="2" />
+          {/* Sleeve & Thimble */}
+          <rect x="395" y="342" width="150" height="46" fill="#F1F5F9" stroke="#334155" strokeWidth="2.5" />
+          <line x1="395" y1="365" x2="545" y2="365" stroke="#0F172A" strokeWidth="2" />
+          <rect x="545" y="330" width="110" height="70" rx="6" fill="#DBEAFE" stroke="#1D4ED8" strokeWidth="2.5" />
+          {[342, 353, 365, 377, 388].map((ty) => (
+            <line key={ty} x1="545" y1={ty} x2="568" y2={ty} stroke="#1E3A8A" strokeWidth="2" />
+          ))}
+        </g>
+      )}
+
+      {diagram.renderType === 'kinematics-graphs' && (
+        <g>
+          <line x1="380" y1="80" x2="380" y2="475" stroke="#CBD5E1" strokeWidth="2" strokeDasharray="6 4" />
+          {/* Left: Distance-Time Graph */}
+          <text x="95" y="98" fill="#0369A1" fontSize="14" fontWeight="700">1. Distance–Time Graph</text>
+          <line x1="90" y1="395" x2="345" y2="395" stroke="#334155" strokeWidth="2.5" />
+          <line x1="90" y1="140" x2="90" y2="395" stroke="#334155" strokeWidth="2.5" />
+          <polyline points="90,395 225,185 330,185" fill="none" stroke="#0284C7" strokeWidth="4" />
+          <text x="165" y="315" fill="#0284C7" fontSize="12" fontWeight="700">Slope = Speed</text>
+          <text x="235" y="170" fill="#475569" fontSize="12" fontWeight="700">Rest (v = 0)</text>
+          <text x="310" y="418" fill="#334155" fontSize="12" fontWeight="700">Time (t)</text>
+
+          {/* Right: Speed-Time Graph */}
+          <text x="445" y="98" fill="#B91C1C" fontSize="14" fontWeight="700">2. Speed–Time Graph</text>
+          <line x1="435" y1="395" x2="695" y2="395" stroke="#334155" strokeWidth="2.5" />
+          <line x1="435" y1="140" x2="435" y2="395" stroke="#334155" strokeWidth="2.5" />
+          <polygon points="435,395 435,330 570,180 665,180 665,395" fill="#FECACA" fillOpacity="0.45" />
+          <polyline points="435,330 570,180 665,180" fill="none" stroke="#DC2626" strokeWidth="4" />
+          <text x="455" y="218" fill="#B91C1C" fontSize="12" fontWeight="700">Slope = a</text>
+          <text x="495" y="365" fill="#991B1B" fontSize="12" fontWeight="700">Shaded Area = Distance (S)</text>
+          <text x="655" y="418" fill="#334155" fontSize="12" fontWeight="700">Time (t)</text>
+        </g>
+      )}
+
+      {diagram.renderType === 'pendulum-shm' && (
+        <g>
+          <line x1="380" y1="80" x2="380" y2="475" stroke="#CBD5E1" strokeWidth="2" strokeDasharray="6 4" />
+          {/* Left: Simple Pendulum */}
+          <text x="95" y="98" fill="#0F172A" fontSize="14" fontWeight="700">1. Simple Pendulum SHM</text>
+          <rect x="135" y="125" width="160" height="14" rx="4" fill="#334155" />
+          <line x1="215" y1="139" x2="215" y2="345" stroke="#64748B" strokeWidth="2" strokeDasharray="5 4" />
+          <line x1="215" y1="139" x2="120" y2="290" stroke="#0284C7" strokeWidth="3" />
+          <line x1="215" y1="139" x2="310" y2="290" stroke="#94A3B8" strokeWidth="2" strokeDasharray="4 4" />
+          <path d="M120,318 Q215,380 310,318" fill="none" stroke="#F59E0B" strokeWidth="2.5" strokeDasharray="5 3" />
+          <circle cx="120" cy="290" r="20" fill="#BAE6FD" stroke="#0284C7" strokeWidth="2.5" />
+          <circle cx="215" cy="345" r="22" fill="#0284C7" stroke="#0369A1" strokeWidth="2.5" />
+          <circle cx="310" cy="290" r="20" fill="#E2E8F0" stroke="#64748B" strokeWidth="2" />
+          <text x="206" y="388" fill="#0369A1" fontSize="13" fontWeight="700">O</text>
+          <text x="108" y="258" fill="#0369A1" fontSize="13" fontWeight="700">A</text>
+          <text x="315" y="258" fill="#475569" fontSize="13" fontWeight="700">B</text>
+
+          {/* Right: Transverse Wave */}
+          <text x="435" y="98" fill="#0F172A" fontSize="14" fontWeight="700">2. Transverse Wave (v = fλ)</text>
+          <line x1="415" y1="270" x2="705" y2="270" stroke="#475569" strokeWidth="2" strokeDasharray="5 4" />
+          <path d="M420,270 Q455,145 490,270 T560,270 T630,270 T700,270" fill="none" stroke="#DC2626" strokeWidth="4" />
+          {/* Wavelength bracket */}
+          <line x1="455" y1="158" x2="595" y2="158" stroke="#059669" strokeWidth="2.5" />
+          <line x1="455" y1="150" x2="455" y2="205" stroke="#059669" strokeWidth="1.5" strokeDasharray="3 3" />
+          <line x1="595" y1="150" x2="595" y2="205" stroke="#059669" strokeWidth="1.5" strokeDasharray="3 3" />
+          <text x="515" y="148" fill="#047857" fontSize="13" fontWeight="700">λ (Wavelength)</text>
+          {/* Amplitude line */}
+          <line x1="455" y1="208" x2="455" y2="270" stroke="#2563EB" strokeWidth="2.5" />
+          <text x="462" y="242" fill="#1D4ED8" fontSize="12" fontWeight="700">Amplitude</text>
+        </g>
+      )}
+
+      {diagram.renderType === 'convex-lens-ray' && (
+        <g>
+          {/* Principal Axis */}
+          <line x1="75" y1="265" x2="685" y2="265" stroke="#334155" strokeWidth="2.5" />
+          {/* Convex Lens */}
+          <ellipse cx="380" cy="265" rx="22" ry="135" fill="#BAE6FD" fillOpacity="0.65" stroke="#0284C7" strokeWidth="3" />
+          <line x1="380" y1="115" x2="380" y2="415" stroke="#0284C7" strokeWidth="1.5" strokeDasharray="4 4" />
+          {/* 2F, F Markers */}
+          {[
+            [170, '2F'],
+            [275, 'F'],
+            [485, 'F'],
+            [590, '2F'],
+          ].map(([x, lbl]) => (
+            <g key={`${x}-${lbl}`}>
+              <circle cx={Number(x)} cy="265" r="4" fill="#0F172A" />
+              <text x={Number(x) - 8} y="286" fill="#0F172A" fontSize="12" fontWeight="700">{lbl}</text>
+            </g>
+          ))}
+          {/* Object Beyond 2F */}
+          <line x1="145" y1="265" x2="145" y2="190" stroke="#15803D" strokeWidth="4.5" />
+          <polygon points="139,192 145,176 151,192" fill="#15803D" />
+          {/* Incident & Refracted Rays */}
+          <polyline points="145,178 380,178 560,315" fill="none" stroke="#DC2626" strokeWidth="3" />
+          <line x1="145" y1="178" x2="560" y2="315" stroke="#2563EB" strokeWidth="2.5" />
+          {/* Inverted Real Image */}
+          <line x1="560" y1="265" x2="560" y2="315" stroke="#B91C1C" strokeWidth="4.5" />
+          <polygon points="554,312 560,326 566,312" fill="#B91C1C" />
+          <text x="515" y="352" fill="#991B1B" fontSize="12" fontWeight="700">Real Inverted Image</text>
+        </g>
+      )}
+
+      {diagram.renderType === 'logic-gates' && (
+        <g>
+          {/* Left Column: AND, OR, NOT */}
+          <text x="70" y="96" fill="#0F172A" fontSize="13" fontWeight="700">Basic Gates</text>
+          {/* AND */}
+          <line x1="115" y1="142" x2="155" y2="142" stroke="#334155" strokeWidth="2.5" />
+          <line x1="115" y1="168" x2="155" y2="168" stroke="#334155" strokeWidth="2.5" />
+          <path d="M155,130 L195,130 A25,25 0 0,1 195,180 L155,180 Z" fill="#DBEAFE" stroke="#1D4ED8" strokeWidth="2.5" />
+          <line x1="220" y1="155" x2="265" y2="155" stroke="#334155" strokeWidth="2.5" />
+          <text x="275" y="160" fill="#1E3A8A" fontSize="13" fontWeight="700">AND (A·B)</text>
+
+          {/* OR */}
+          <line x1="115" y1="267" x2="162" y2="267" stroke="#334155" strokeWidth="2.5" />
+          <line x1="115" y1="293" x2="162" y2="293" stroke="#334155" strokeWidth="2.5" />
+          <path d="M152,255 Q172,280 152,305 Q205,305 225,280 Q205,255 152,255 Z" fill="#DCFCE7" stroke="#15803D" strokeWidth="2.5" />
+          <line x1="225" y1="280" x2="265" y2="280" stroke="#334155" strokeWidth="2.5" />
+          <text x="275" y="285" fill="#166534" fontSize="13" fontWeight="700">OR (A+B)</text>
+
+          {/* NOT */}
+          <line x1="115" y1="400" x2="155" y2="400" stroke="#334155" strokeWidth="2.5" />
+          <polygon points="155,378 205,400 155,422" fill="#FEF3C7" stroke="#D97706" strokeWidth="2.5" />
+          <circle cx="212" cy="400" r="6" fill="#FFFFFF" stroke="#D97706" strokeWidth="2.5" />
+          <line x1="218" y1="400" x2="265" y2="400" stroke="#334155" strokeWidth="2.5" />
+          <text x="275" y="405" fill="#92400E" fontSize="13" fontWeight="700">NOT (Ā)</text>
+
+          {/* Right Column: NAND, NOR & Mini Truth Table */}
+          <text x="445" y="96" fill="#0F172A" fontSize="13" fontWeight="700">Universal Gates &amp; Truth Table</text>
+          <path d="M485,140 L525,140 A25,25 0 0,1 525,190 L485,190 Z" fill="#E0E7FF" stroke="#4338CA" strokeWidth="2.5" />
+          <circle cx="557" cy="165" r="6" fill="#FFFFFF" stroke="#4338CA" strokeWidth="2.5" />
+          <text x="580" y="170" fill="#312E81" fontSize="13" fontWeight="700">NAND</text>
+
+          <path d="M482,225 Q502,250 482,275 Q535,275 555,250 Q535,225 482,225 Z" fill="#FCE7F3" stroke="#BE185D" strokeWidth="2.5" />
+          <circle cx="562" cy="250" r="6" fill="#FFFFFF" stroke="#BE185D" strokeWidth="2.5" />
+          <text x="580" y="255" fill="#9D174D" fontSize="13" fontWeight="700">NOR</text>
+
+          <rect x="445" y="315" width="245" height="125" rx="10" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="2" />
+          <text x="462" y="342" fill="#0F172A" fontSize="12" fontWeight="700" fontFamily="IBM Plex Mono, monospace">A  B | AND  OR  NAND</text>
+          <text x="462" y="366" fill="#334155" fontSize="12" fontFamily="IBM Plex Mono, monospace">0  0 |  0   0    1</text>
+          <text x="462" y="388" fill="#334155" fontSize="12" fontFamily="IBM Plex Mono, monospace">0  1 |  0   1    1</text>
+          <text x="462" y="410" fill="#334155" fontSize="12" fontFamily="IBM Plex Mono, monospace">1  0 |  0   1    1</text>
+          <text x="462" y="432" fill="#0369A1" fontSize="12" fontWeight="700" fontFamily="IBM Plex Mono, monospace">1  1 |  1   1    0</text>
+        </g>
+      )}
+
+      {diagram.renderType === 'electrolysis-cell' && (
+        <g>
+          {/* DC Battery */}
+          <line x1="255" y1="105" x2="365" y2="105" stroke="#334155" strokeWidth="3.5" />
+          <line x1="395" y1="105" x2="505" y2="105" stroke="#334155" strokeWidth="3.5" />
+          <line x1="365" y1="80" x2="365" y2="130" stroke="#DC2626" strokeWidth="5" />
+          <line x1="395" y1="92" x2="395" y2="118" stroke="#2563EB" strokeWidth="5" />
+          <text x="342" y="88" fill="#DC2626" fontSize="14" fontWeight="800">+</text>
+          <text x="405" y="88" fill="#2563EB" fontSize="14" fontWeight="800">−</text>
+          {/* Electrolyte Tank */}
+          <rect x="175" y="215" width="410" height="225" rx="14" fill="#E0F2FE" fillOpacity="0.65" stroke="#0284C7" strokeWidth="3.5" />
+          {/* Anode & Cathode */}
+          <line x1="255" y1="105" x2="255" y2="185" stroke="#334155" strokeWidth="3.5" />
+          <rect x="235" y="185" width="40" height="190" rx="6" fill="#FCA5A5" stroke="#B91C1C" strokeWidth="2.5" />
+          <line x1="505" y1="105" x2="505" y2="185" stroke="#334155" strokeWidth="3.5" />
+          <rect x="485" y="185" width="40" height="190" rx="6" fill="#93C5FD" stroke="#1D4ED8" strokeWidth="2.5" />
+          <text x="200" y="405" fill="#991B1B" fontSize="12" fontWeight="700">Anode (+) Oxidation</text>
+          <text x="445" y="405" fill="#1E40AF" fontSize="12" fontWeight="700">Cathode (−) Reduction</text>
+          {/* Ion Migration */}
+          <circle cx="345" cy="295" r="14" fill="#FEE2E2" stroke="#DC2626" strokeWidth="2" />
+          <text x="336" y="300" fill="#991B1B" fontSize="12" fontWeight="700">A⁻</text>
+          <line x1="328" y1="295" x2="292" y2="295" stroke="#DC2626" strokeWidth="2.5" />
+          <circle cx="415" cy="335" r="14" fill="#DBEAFE" stroke="#2563EB" strokeWidth="2" />
+          <text x="405" y="340" fill="#1E40AF" fontSize="12" fontWeight="700">C⁺</text>
+          <line x1="432" y1="335" x2="472" y2="335" stroke="#2563EB" strokeWidth="2.5" />
+        </g>
+      )}
+
+      {diagram.renderType === 'solvay-haber' && (
+        <g>
+          {/* Ammoniating Tower */}
+          <rect x="95" y="140" width="160" height="90" rx="12" fill="#E0F2FE" stroke="#0284C7" strokeWidth="2.5" />
+          <text x="115" y="178" fill="#0369A1" fontSize="12" fontWeight="700">Ammoniating Tower</text>
+          <text x="122" y="198" fill="#0C4A6E" fontSize="11">Brine (NaCl) + NH₃</text>
+          {/* Arrow */}
+          <line x1="255" y1="185" x2="310" y2="225" stroke="#334155" strokeWidth="3" />
+          {/* Carbonating Solvay Tower */}
+          <rect x="310" y="140" width="140" height="230" rx="14" fill="#DCFCE7" stroke="#15803D" strokeWidth="3" />
+          <text x="330" y="215" fill="#14532D" fontSize="13" fontWeight="700">Carbonating</text>
+          <text x="345" y="235" fill="#14532D" fontSize="13" fontWeight="700">Tower</text>
+          <text x="325" y="295" fill="#166534" fontSize="11" fontWeight="600">Precipitates NaHCO₃</text>
+          {/* Calciner */}
+          <line x1="450" y1="185" x2="505" y2="185" stroke="#334155" strokeWidth="3" />
+          <rect x="505" y="140" width="170" height="90" rx="12" fill="#FEF3C7" stroke="#D97706" strokeWidth="2.5" />
+          <text x="530" y="175" fill="#92400E" fontSize="12" fontWeight="700">Calciner (Heat)</text>
+          <text x="520" y="198" fill="#78350F" fontSize="11" fontWeight="700">Yields Na₂CO₃ (Soda Ash)</text>
+          {/* Ammonia Recovery */}
+          <line x1="450" y1="335" x2="505" y2="365" stroke="#334155" strokeWidth="3" />
+          <rect x="505" y="320" width="170" height="90" rx="12" fill="#E0E7FF" stroke="#4338CA" strokeWidth="2.5" />
+          <text x="522" y="355" fill="#312E81" fontSize="12" fontWeight="700">NH₃ Recovery</text>
+          <text x="520" y="378" fill="#3730A3" fontSize="11">NH₄Cl + Ca(OH)₂ → NH₃</text>
+          <path d="M505,390 Q245,445 175,235" fill="none" stroke="#4338CA" strokeWidth="2.5" strokeDasharray="6 4" />
+        </g>
+      )}
+
+      {diagram.renderType === 'venn-sets' && (
+        <g>
+          {/* Left: Overlapping Venn A & B */}
+          <text x="85" y="96" fill="#0F172A" fontSize="13" fontWeight="700">1. Set Operations in Universal Set U</text>
+          <rect x="85" y="120" width="275" height="235" rx="12" fill="#F8FAFC" stroke="#334155" strokeWidth="2.5" />
+          <text x="98" y="142" fill="#334155" fontSize="13" fontWeight="700">U</text>
+          <circle cx="185" cy="235" r="70" fill="#BAE6FD" fillOpacity="0.65" stroke="#0284C7" strokeWidth="2.5" />
+          <circle cx="255" cy="235" r="70" fill="#FDE68A" fillOpacity="0.6" stroke="#D97706" strokeWidth="2.5" />
+          <text x="140" y="185" fill="#0369A1" fontSize="14" fontWeight="800">A</text>
+          <text x="285" y="185" fill="#B45309" fontSize="14" fontWeight="800">B</text>
+          <text x="198" y="240" fill="#0F172A" fontSize="12" fontWeight="700">A ∩ B</text>
+
+          {/* Right: De Morgan's Law Complement */}
+          <text x="415" y="96" fill="#0F172A" fontSize="13" fontWeight="700">2. De Morgan: (A ∪ B)′ = A′ ∩ B′</text>
+          <rect x="415" y="120" width="275" height="235" rx="12" fill="#A7F3D0" stroke="#047857" strokeWidth="2.5" />
+          <text x="428" y="142" fill="#064E3B" fontSize="13" fontWeight="700">U (Shaded = Complement)</text>
+          <circle cx="515" cy="235" r="65" fill="#FFFFFF" stroke="#0284C7" strokeWidth="2.5" />
+          <circle cx="585" cy="235" r="65" fill="#FFFFFF" stroke="#D97706" strokeWidth="2.5" />
+          <text x="495" y="240" fill="#0369A1" fontSize="13" fontWeight="700">A</text>
+          <text x="595" y="240" fill="#B45309" fontSize="13" fontWeight="700">B</text>
+          <text x="145" y="405" fill="#0F172A" fontSize="12" fontWeight="700">n(A ∪ B) = n(A) + n(B) − n(A ∩ B)</text>
+        </g>
+      )}
+
+      {diagram.renderType === 'trigonometry-ratios' && (
+        <g>
+          {/* Left: Right Triangle */}
+          <text x="85" y="96" fill="#0F172A" fontSize="13" fontWeight="700">1. Right-Angled Triangle Ratios</text>
+          <polygon points="105,355 315,355 315,165" fill="#FEF3C7" fillOpacity="0.6" stroke="#B45309" strokeWidth="3" />
+          <rect x="295" y="335" width="20" height="20" fill="none" stroke="#0F172A" strokeWidth="2" />
+          <text x="135" y="344" fill="#0F172A" fontSize="14" fontWeight="700">θ</text>
+          <text x="180" y="378" fill="#92400E" fontSize="13" fontWeight="700">Base (B)</text>
+          <text x="325" y="265" fill="#92400E" fontSize="13" fontWeight="700">Perpendicular (P)</text>
+          <text x="145" y="238" fill="#DC2626" fontSize="13" fontWeight="800">Hypotenuse (H)</text>
+          <text x="95" y="418" fill="#0369A1" fontSize="12" fontWeight="700">sin θ = P/H  |  cos θ = B/H  |  tan θ = P/B</text>
+
+          {/* Right: ASTC Unit Circle */}
+          <text x="445" y="96" fill="#0F172A" fontSize="13" fontWeight="700">2. ASTC Unit Circle &amp; Quadrants</text>
+          <circle cx="555" cy="245" r="98" fill="#E0F2FE" fillOpacity="0.45" stroke="#0284C7" strokeWidth="2.5" />
+          <line x1="440" y1="245" x2="670" y2="245" stroke="#334155" strokeWidth="2" />
+          <line x1="555" y1="130" x2="555" y2="360" stroke="#334155" strokeWidth="2" />
+          <text x="588" y="205" fill="#047857" fontSize="13" fontWeight="700">Q-I: ALL +</text>
+          <text x="468" y="205" fill="#1D4ED8" fontSize="13" fontWeight="700">Q-II: sin +</text>
+          <text x="468" y="295" fill="#B45309" fontSize="13" fontWeight="700">Q-III: tan +</text>
+          <text x="585" y="295" fill="#9333EA" fontSize="13" fontWeight="700">Q-IV: cos +</text>
+          <text x="470" y="418" fill="#991B1B" fontSize="12" fontWeight="700">Identity: sin²θ + cos²θ = 1</text>
+        </g>
+      )}
+
+      {diagram.renderType === 'network-topologies' && (
+        <g>
+          {/* Star (Top Left) */}
+          <rect x="65" y="95" width="285" height="175" rx="12" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="2" />
+          <text x="82" y="118" fill="#0369A1" fontSize="13" fontWeight="700">Star Topology</text>
+          <rect x="175" y="170" width="40" height="30" rx="6" fill="#0284C7" />
+          {[
+            [125, 145],
+            [265, 145],
+            [125, 235],
+            [265, 235],
+          ].map(([nx, ny], i) => (
+            <g key={i}>
+              <line x1="195" y1="185" x2={nx} y2={ny} stroke="#475569" strokeWidth="2.5" />
+              <circle cx={nx} cy={ny} r="12" fill="#BAE6FD" stroke="#0284C7" strokeWidth="2" />
+            </g>
+          ))}
+
+          {/* Bus (Top Right) */}
+          <rect x="410" y="95" width="285" height="175" rx="12" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="2" />
+          <text x="427" y="118" fill="#15803D" fontSize="13" fontWeight="700">Bus Topology</text>
+          <line x1="445" y1="185" x2="665" y2="185" stroke="#15803D" strokeWidth="5" />
+          <rect x="440" y="176" width="8" height="18" fill="#DC2626" />
+          <rect x="662" y="176" width="8" height="18" fill="#DC2626" />
+          {[485, 555, 625].map((bx, i) => (
+            <g key={i}>
+              <line x1={bx} y1="185" x2={bx} y2={i % 2 === 0 ? 148 : 225} stroke="#334155" strokeWidth="2.5" />
+              <circle cx={bx} cy={i % 2 === 0 ? 148 : 225} r="12" fill="#BBF7D0" stroke="#15803D" strokeWidth="2" />
+            </g>
+          ))}
+
+          {/* Ring (Bottom Left) */}
+          <rect x="65" y="290" width="285" height="175" rx="12" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="2" />
+          <text x="82" y="313" fill="#B45309" fontSize="13" fontWeight="700">Ring Topology</text>
+          <circle cx="195" cy="382" r="52" fill="none" stroke="#D97706" strokeWidth="3.5" />
+          {[
+            [195, 330],
+            [247, 382],
+            [195, 434],
+            [143, 382],
+          ].map(([rx, ry], i) => (
+            <circle key={i} cx={rx} cy={ry} r="12" fill="#FEF3C7" stroke="#D97706" strokeWidth="2" />
+          ))}
+
+          {/* Mesh (Bottom Right) */}
+          <rect x="410" y="290" width="285" height="175" rx="12" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="2" />
+          <text x="427" y="313" fill="#4338CA" fontSize="13" fontWeight="700">Mesh Topology</text>
+          {[
+            [500, 340, 610, 340],
+            [500, 340, 500, 425],
+            [500, 340, 610, 425],
+            [610, 340, 500, 425],
+            [610, 340, 610, 425],
+            [500, 425, 610, 425],
+          ].map(([x1, y1, x2, y2], i) => (
+            <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#6366F1" strokeWidth="2" />
+          ))}
+          {[
+            [500, 340],
+            [610, 340],
+            [500, 425],
+            [610, 425],
+          ].map(([mx, my], i) => (
+            <circle key={i} cx={mx} cy={my} r="12" fill="#E0E7FF" stroke="#4338CA" strokeWidth="2" />
+          ))}
+        </g>
+      )}
+
       {/* Interactive Annotation Hotspots */}
       {diagram.annotations.map((ann, idx) => {
         const active = selectedAnnotationId === ann.id;

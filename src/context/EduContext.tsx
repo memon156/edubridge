@@ -1,9 +1,26 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import { CHAPTERS, MCQ_BANK, SOLVED_QA, SUBJECT_META } from '../data/curriculum';
 import { SCIENCE_DIAGRAMS } from '../data/diagrams';
 import { INITIAL_PAST_PAPERS } from '../data/pastPapers';
 import { INITIAL_TEXTBOOKS } from '../data/textbooks';
 import { TRANSLATIONS } from '../data/translations';
+import { auth, signInWithGoogle, signOutFirebase } from '../lib/firebase';
+import {
+  checkIsFirebaseAdmin,
+  createExamSimulationCloud,
+  createQuizAttemptCloud,
+  createShortLongAttemptCloud,
+  createStudySessionCloud,
+  deleteStudentNoteCloud,
+  deleteStudyTaskCloud,
+  fetchPublishedDynamicContent,
+  loadOrInitUserWorkspace,
+  saveCompactUserWorkspace,
+  upsertStudentNoteCloud,
+  upsertStudyTaskCloud,
+  type CloudUserWorkspace,
+} from '../lib/firestoreStore';
 import type {
   AchievementRule,
   AdminStructuredNote,
@@ -204,6 +221,7 @@ interface EduContextValue extends PersistedEduState {
   loadDemoData: () => void;
   resetDemoData: () => void;
   setAuthSession: (session: AuthSession | null) => void;
+  signInWithGoogleAccount: () => Promise<void>;
   signOut: () => Promise<void>;
   syncFromCloud: (token?: string) => Promise<void>;
   refreshDynamicContent: () => Promise<void>;
@@ -658,53 +676,64 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updatedAt: '',
   });
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'offline'>('idle');
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const cloudReadyRef = useRef<boolean>(false);
+  const stateRef = useRef<PersistedEduState>(state);
+  stateRef.current = state;
+
+  const toCloudWorkspace = useCallback((s: PersistedEduState): CloudUserWorkspace => {
+    return {
+      profile: s.profile,
+      language: s.language,
+      darkMode: s.darkMode,
+      xp: s.xp,
+      completedChapterIds: s.completedChapterIds,
+      inProgressChapterIds: s.inProgressChapterIds,
+      savedPaperIds: s.savedPaperIds,
+      bookmarkedTextbookIds: s.bookmarkedTextbookIds,
+      bookmarkedQuestionIds: s.bookmarkedQuestionIds,
+      bookmarkedNoteIds: s.bookmarkedNoteIds,
+      unlockedBadges: s.unlockedBadges,
+      dailyChallenges: s.dailyChallenges,
+      recentOpened: s.recentOpened,
+      notifications: s.notifications,
+    };
+  }, []);
 
   const refreshDynamicContent = useCallback(async () => {
     setContentError(null);
     try {
-      const [contentRes, settingsRes, papersRes] = await Promise.all([
-        fetch('/api/content'),
-        fetch('/api/settings'),
-        fetch('/api/papers'),
-      ]);
-      if (contentRes.ok) {
-        const c = await contentRes.json();
-        if (Array.isArray(c.adminMcqs)) setAdminMcqs(c.adminMcqs);
-        if (Array.isArray(c.customSubjects)) setCustomSubjects(c.customSubjects);
-        if (Array.isArray(c.customChapters)) setCustomChapters(c.customChapters);
-        if (Array.isArray(c.textbooks)) setServerTextbooks(c.textbooks);
-        if (Array.isArray(c.adminNotes)) setAdminNotes(c.adminNotes);
-        if (Array.isArray(c.shortLongQuestions)) setAdminShortLong(c.shortLongQuestions);
-        if (Array.isArray(c.adminDiagrams)) setAdminDiagrams(c.adminDiagrams);
-        if (c.dailyChallengeOverrides && typeof c.dailyChallengeOverrides === 'object') {
-          setDailyChallengeOverrides(c.dailyChallengeOverrides);
-        }
-        if (c.gamificationConfig && typeof c.gamificationConfig === 'object') {
-          setGamificationConfig({
-            xpPerChapter: Number(c.gamificationConfig.xpPerChapter) || 25,
-            xpPerQuizCorrect: Number(c.gamificationConfig.xpPerQuizCorrect) || 5,
-            xpPerDailyCorrect: Number(c.gamificationConfig.xpPerDailyCorrect) || 10,
-            weeklyXpGoalDefault: Number(c.gamificationConfig.weeklyXpGoalDefault) || 250,
-            achievementRules: Array.isArray(c.gamificationConfig.achievementRules)
-              ? c.gamificationConfig.achievementRules
-              : DEFAULT_GAMIFICATION_CONFIG.achievementRules,
-          });
-        }
-        if (Array.isArray(c.chapterResources)) setChapterResources(c.chapterResources);
-        if (Array.isArray(c.diagramNotes)) setDiagramNotes(c.diagramNotes);
-      } else {
-        setContentError('Some updated curriculum data could not load from server. Showing local Sindh Board library.');
-      }
-      if (settingsRes.ok) {
-        const s = await settingsRes.json();
-        if (s?.settings) setPlatformSettings(s.settings);
-      }
-      if (papersRes.ok) {
-        const p = await papersRes.json();
-        if (Array.isArray(p?.papers)) setServerPapers(p.papers);
+      const c = await fetchPublishedDynamicContent(false);
+      setAdminMcqs(c.adminMcqs);
+      setCustomSubjects(c.customSubjects);
+      setCustomChapters(c.customChapters);
+      setServerTextbooks(c.textbooks);
+      setAdminNotes(c.adminNotes);
+      setAdminShortLong(c.shortLongQuestions);
+      setAdminDiagrams(c.adminDiagrams);
+      setDailyChallengeOverrides(c.dailyChallengeOverrides);
+      setChapterResources(c.chapterResources);
+      setDiagramNotes(c.diagramNotes);
+      setServerPapers(c.papers);
+      if (c.platformSettings) {
+        setPlatformSettings({
+          platformAnnouncement: c.platformSettings.platformAnnouncement,
+          allowStudentUploads: c.platformSettings.allowStudentUploads,
+          maintenanceNotice: c.platformSettings.maintenanceNotice,
+          updatedAt: c.platformSettings.updatedAt,
+        });
+        setGamificationConfig((prev) => ({
+          ...prev,
+          xpPerChapter: c.platformSettings?.xpPerChapter ?? prev.xpPerChapter,
+          xpPerQuizCorrect: c.platformSettings?.xpPerQuizCorrect ?? prev.xpPerQuizCorrect,
+          xpPerDailyCorrect: c.platformSettings?.xpPerDailyCorrect ?? prev.xpPerDailyCorrect,
+          achievementRules: Array.isArray(c.platformSettings?.achievementRules)
+            ? (c.platformSettings.achievementRules as AchievementRule[])
+            : prev.achievementRules,
+        }));
       }
     } catch {
-      setContentError('Unable to reach server sync right now. Offline Sindh Board syllabus cache is active.');
+      setContentError('Unable to reach cloud sync right now. Offline Sindh Board syllabus cache is active.');
     }
   }, []);
 
@@ -734,7 +763,78 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [state.darkMode]);
 
-  // Online/offline listeners, health, content, papers, settings, and session restore
+  const hydrateUserFromFirestore = useCallback(
+    async (user: User) => {
+      const localSnap = stateRef.current;
+      const { workspace, subcollections, existed } = await loadOrInitUserWorkspace(
+        user,
+        toCloudWorkspace(localSnap)
+      );
+
+      setState((prev) => {
+        const mergeById = <T extends { id: string }>(cloudArr: T[], localArr: T[]) => {
+          const map = new Map<string, T>();
+          for (const item of localArr) map.set(item.id, item);
+          for (const item of cloudArr) map.set(item.id, item);
+          return Array.from(map.values());
+        };
+        const next: PersistedEduState = workspace
+          ? {
+              ...prev,
+              profile: { ...prev.profile, ...workspace.profile },
+              language: workspace.language,
+              darkMode: workspace.darkMode,
+              xp: Math.max(prev.xp, workspace.xp),
+              completedChapterIds: Array.from(new Set([...prev.completedChapterIds, ...workspace.completedChapterIds])),
+              inProgressChapterIds: Array.from(new Set([...prev.inProgressChapterIds, ...workspace.inProgressChapterIds])),
+              savedPaperIds: Array.from(new Set([...prev.savedPaperIds, ...workspace.savedPaperIds])),
+              bookmarkedTextbookIds: Array.from(
+                new Set([...prev.bookmarkedTextbookIds, ...workspace.bookmarkedTextbookIds])
+              ),
+              bookmarkedQuestionIds: Array.from(
+                new Set([...prev.bookmarkedQuestionIds, ...workspace.bookmarkedQuestionIds])
+              ),
+              bookmarkedNoteIds: Array.from(new Set([...prev.bookmarkedNoteIds, ...workspace.bookmarkedNoteIds])),
+              unlockedBadges: mergeById(workspace.unlockedBadges, prev.unlockedBadges),
+              dailyChallenges: { ...prev.dailyChallenges, ...workspace.dailyChallenges },
+              recentOpened: workspace.recentOpened.length > 0 ? workspace.recentOpened : prev.recentOpened,
+              notifications: workspace.notifications.length > 0 ? workspace.notifications : prev.notifications,
+              notes: mergeById(subcollections.notes, prev.notes),
+              tasks: mergeById(subcollections.tasks, prev.tasks),
+              quizHistory: mergeById(subcollections.quizHistory, prev.quizHistory),
+              shortLongAttempts: mergeById(subcollections.shortLongAttempts, prev.shortLongAttempts),
+              examSimAttempts: mergeById(subcollections.examSimAttempts, prev.examSimAttempts),
+              studySessions: mergeById(subcollections.studySessions, prev.studySessions),
+            }
+          : {
+              ...prev,
+              profile: {
+                ...prev.profile,
+                name: prev.profile.name === 'Student' && user.displayName ? user.displayName : prev.profile.name,
+                email: user.email || prev.profile.email,
+                avatarUrl: prev.profile.avatarUrl || user.photoURL || '',
+              },
+            };
+        return next;
+      });
+
+      // Push any local-only guest notes/tasks created prior to sign-in into subcollections
+      if (!existed && user.emailVerified) {
+        const localNotes = localSnap.notes.slice(0, 20);
+        const localTasks = localSnap.tasks.slice(0, 20);
+        await Promise.all([
+          ...localNotes.map((n) => upsertStudentNoteCloud(user.uid, n, true)),
+          ...localTasks.map((tItem) => upsertStudyTaskCloud(user.uid, tItem, true)),
+        ]);
+      }
+
+      cloudReadyRef.current = true;
+      setSyncStatus('synced');
+    },
+    [toCloudWorkspace]
+  );
+
+  // Online/offline listeners, health check, Firestore dynamic content, and Firebase Auth state
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
     const onOffline = () => {
@@ -756,90 +856,64 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     refreshDynamicContent().finally(() => setIsLoadingPapers(false));
 
-    fetch('/api/auth/me', { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.authenticated && d.user && d.user.role === 'student') {
-          setAuthSession({
-            token: typeof d.token === 'string' ? d.token : '',
-            userId: d.user.id,
-            email: d.user.email,
-            name: d.user.name,
-            role: d.user.role,
-            hasRecoveryPin: Boolean(d.user.hasRecoveryPin),
-          });
-          if (d.state && typeof d.state === 'object' && Object.keys(d.state).length > 0) {
-            setState((prev) => hydrateState(prev, d.state));
-          }
-          setSyncStatus('synced');
+    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
+      setFirebaseUser(user);
+      if (user) {
+        const isAdmin = await checkIsFirebaseAdmin(user.uid);
+        const idToken = await user.getIdToken().catch(() => '');
+        setAuthSession({
+          token: idToken,
+          userId: user.uid,
+          email: user.email || '',
+          name: user.displayName || stateRef.current.profile.name || 'Student',
+          role: isAdmin ? 'admin' : 'student',
+        });
+        if (user.emailVerified) {
+          await hydrateUserFromFirestore(user).catch(() => setSyncStatus('offline'));
         }
-      })
-      .catch(() => {})
-      .finally(() => setAuthLoading(false));
+      } else {
+        cloudReadyRef.current = false;
+        setAuthSession(null);
+        setSyncStatus('idle');
+      }
+      setAuthLoading(false);
+    });
 
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      unsubscribeAuth();
     };
-  }, [refreshDynamicContent]);
+  }, [refreshDynamicContent, hydrateUserFromFirestore]);
 
-  // Debounced server sync when authenticated and online
+  // Debounced Firestore sync when authenticated and online
   useEffect(() => {
-    if (!authSession || !isOnline) return;
+    if (!firebaseUser || !firebaseUser.emailVerified || !cloudReadyRef.current || !isOnline) return;
     const timer = window.setTimeout(async () => {
       try {
         setSyncStatus('syncing');
-        const headers: Record<string, string> = {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'EduBridge',
-        };
-        if (authSession.token) {
-          headers.Authorization = `Bearer ${authSession.token}`;
-        }
-        const res = await fetch('/api/student/state', {
-          method: 'PUT',
-          credentials: 'include',
-          headers,
-          body: JSON.stringify({ state }),
-        });
-        if (res.status === 401) {
-          setAuthSession(null);
-          setSyncStatus('idle');
-          return;
-        }
-        setSyncStatus(res.ok ? 'synced' : 'idle');
+        await saveCompactUserWorkspace(firebaseUser, toCloudWorkspace(state));
+        setSyncStatus('synced');
       } catch {
         setSyncStatus('offline');
       }
     }, 1200);
     return () => window.clearTimeout(timer);
-  }, [state, authSession, isOnline]);
+  }, [state, firebaseUser, isOnline, toCloudWorkspace]);
 
-  const syncFromCloud = useCallback(async (token?: string) => {
-    const headers: Record<string, string> = {};
-    if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch('/api/student/state', {
-      credentials: 'include',
-      headers,
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (data?.state && Object.keys(data.state).length > 0) {
-      setState((prev) => hydrateState(prev, data.state));
-      setSyncStatus('synced');
-    }
+  const syncFromCloud = useCallback(async () => {
+    if (!auth.currentUser || !auth.currentUser.emailVerified) return;
+    setSyncStatus('syncing');
+    await hydrateUserFromFirestore(auth.currentUser);
+  }, [hydrateUserFromFirestore]);
+
+  const signInWithGoogleAccount = useCallback(async () => {
+    await signInWithGoogle();
   }, []);
 
   const signOut = useCallback(async () => {
-    try {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'X-Requested-With': 'EduBridge' },
-      });
-    } catch {
-      // Ignore network errors when clearing client session
-    }
+    cloudReadyRef.current = false;
+    await signOutFirebase();
     setAuthSession(null);
     setSyncStatus('idle');
   }, []);
@@ -944,25 +1018,37 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addNote = useCallback((note: Omit<StudentNote, 'id' | 'createdAt' | 'updatedAt'>) => {
     const now = new Date().toISOString();
+    const newNote: StudentNote = {
+      ...note,
+      id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: now,
+      updatedAt: now,
+    };
     setState((prev) => ({
       ...prev,
-      notes: [
-        {
-          ...note,
-          id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          createdAt: now,
-          updatedAt: now,
-        },
-        ...prev.notes,
-      ],
+      notes: [newNote, ...prev.notes],
     }));
+    if (auth.currentUser?.emailVerified) {
+      void upsertStudentNoteCloud(auth.currentUser.uid, newNote, true);
+    }
   }, []);
 
   const updateNote = useCallback((id: string, patch: Partial<StudentNote>) => {
+    let updatedItem: StudentNote | null = null;
     setState((prev) => ({
       ...prev,
-      notes: prev.notes.map((n) => (n.id === id ? { ...n, ...patch, updatedAt: new Date().toISOString() } : n)),
+      notes: prev.notes.map((n) => {
+        if (n.id !== id) return n;
+        updatedItem = { ...n, ...patch, updatedAt: new Date().toISOString() };
+        return updatedItem;
+      }),
     }));
+    if (auth.currentUser?.emailVerified) {
+      const target = updatedItem || stateRef.current.notes.find((n) => n.id === id);
+      if (target) {
+        void upsertStudentNoteCloud(auth.currentUser.uid, { ...target, ...patch }, false);
+      }
+    }
   }, []);
 
   const deleteNote = useCallback((id: string) => {
@@ -970,27 +1056,35 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       notes: prev.notes.filter((n) => n.id !== id),
     }));
+    if (auth.currentUser?.emailVerified) {
+      void deleteStudentNoteCloud(auth.currentUser.uid, id);
+    }
   }, []);
 
   const addTask = useCallback((task: Omit<StudyTask, 'id' | 'createdAt'>) => {
+    const newTask: StudyTask = {
+      ...task,
+      id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: new Date().toISOString(),
+    };
     setState((prev) => ({
       ...prev,
-      tasks: [
-        {
-          ...task,
-          id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          createdAt: new Date().toISOString(),
-        },
-        ...prev.tasks,
-      ],
+      tasks: [newTask, ...prev.tasks],
     }));
+    if (auth.currentUser?.emailVerified) {
+      void upsertStudyTaskCloud(auth.currentUser.uid, newTask, true);
+    }
   }, []);
 
   const toggleTask = useCallback((id: string) => {
+    const current = stateRef.current.tasks.find((tItem) => tItem.id === id);
     setState((prev) => ({
       ...prev,
       tasks: prev.tasks.map((tItem) => (tItem.id === id ? { ...tItem, completed: !tItem.completed } : tItem)),
     }));
+    if (auth.currentUser?.emailVerified && current) {
+      void upsertStudyTaskCloud(auth.currentUser.uid, { ...current, completed: !current.completed }, false);
+    }
   }, []);
 
   const deleteTask = useCallback((id: string) => {
@@ -998,12 +1092,27 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       tasks: prev.tasks.filter((tItem) => tItem.id !== id),
     }));
+    if (auth.currentUser?.emailVerified) {
+      void deleteStudyTaskCloud(auth.currentUser.uid, id);
+    }
   }, []);
 
   const recordQuizAttempt = useCallback(
     (attempt: Omit<QuizAttempt, 'id' | 'date'>) => {
       const today = new Date().toISOString().slice(0, 10);
       const attemptId = `quiz-${Date.now()}`;
+      const attemptObj: QuizAttempt = {
+        ...attempt,
+        id: attemptId,
+        date: new Date().toISOString(),
+      };
+      const sessObj: StudySessionLog = {
+        id: `sess-${Date.now()}`,
+        date: today,
+        subject: attempt.subject === 'all' ? 'biology' : attempt.subject,
+        minutes: Math.max(5, Math.round(attempt.durationSeconds / 60)),
+        activity: `Practice Test (${attempt.percentage}%)`,
+      };
       setState((prev) => {
         const nextStreak =
           prev.profile.studyStreakDays === 0
@@ -1028,24 +1137,8 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             !prev.inProgressChapterIds.includes(attempt.chapterId)
               ? [...prev.inProgressChapterIds, attempt.chapterId]
               : prev.inProgressChapterIds,
-          quizHistory: [
-            {
-              ...attempt,
-              id: attemptId,
-              date: new Date().toISOString(),
-            },
-            ...prev.quizHistory,
-          ],
-          studySessions: [
-            ...prev.studySessions,
-            {
-              id: `sess-${Date.now()}`,
-              date: today,
-              subject: attempt.subject === 'all' ? 'biology' : attempt.subject,
-              minutes: Math.max(5, Math.round(attempt.durationSeconds / 60)),
-              activity: `Practice Test (${attempt.percentage}%)`,
-            },
-          ],
+          quizHistory: [attemptObj, ...prev.quizHistory],
+          studySessions: [...prev.studySessions, sessObj],
           xp: alreadyHas ? prev.xp : prev.xp + earned,
           xpHistory: alreadyHas
             ? prev.xpHistory
@@ -1064,6 +1157,10 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const evalRes = evaluateAchievements(updated, gamificationConfig);
         return { ...updated, ...evalRes };
       });
+      if (auth.currentUser?.emailVerified) {
+        void createQuizAttemptCloud(auth.currentUser.uid, attemptObj);
+        void createStudySessionCloud(auth.currentUser.uid, sessObj);
+      }
     },
     [gamificationConfig]
   );
@@ -1071,6 +1168,14 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const recordShortLongAttempt = useCallback((attempt: Omit<ShortLongTestAttempt, 'id' | 'date'>) => {
     const today = new Date().toISOString().slice(0, 10);
     const id = `sl-${Date.now()}`;
+    const slObj: ShortLongTestAttempt = { ...attempt, id, date: new Date().toISOString() };
+    const sessObj: StudySessionLog = {
+      id: `sess-sl-${Date.now()}`,
+      date: today,
+      subject: attempt.subject,
+      minutes: attempt.type === 'long' ? 12 : 6,
+      activity: `${attempt.type === 'long' ? 'Long' : 'Short'} Q&A Practice`,
+    };
     setState((prev) => {
       const nextStreak =
         prev.profile.studyStreakDays === 0
@@ -1092,17 +1197,8 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           !prev.inProgressChapterIds.includes(attempt.chapterId)
             ? [...prev.inProgressChapterIds, attempt.chapterId]
             : prev.inProgressChapterIds,
-        shortLongAttempts: [{ ...attempt, id, date: new Date().toISOString() }, ...prev.shortLongAttempts].slice(0, 100),
-        studySessions: [
-          ...prev.studySessions,
-          {
-            id: `sess-sl-${Date.now()}`,
-            date: today,
-            subject: attempt.subject,
-            minutes: attempt.type === 'long' ? 12 : 6,
-            activity: `${attempt.type === 'long' ? 'Long' : 'Short'} Q&A Practice`,
-          },
-        ],
+        shortLongAttempts: [slObj, ...prev.shortLongAttempts].slice(0, 100),
+        studySessions: [...prev.studySessions, sessObj],
         xp: prev.xp + earned,
         xpHistory: [
           {
@@ -1116,12 +1212,24 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ].slice(0, 200),
       };
     });
+    if (auth.currentUser?.emailVerified) {
+      void createShortLongAttemptCloud(auth.currentUser.uid, slObj);
+      void createStudySessionCloud(auth.currentUser.uid, sessObj);
+    }
   }, []);
 
   const recordExamSimAttempt = useCallback(
     (attempt: Omit<ExamSimulationAttempt, 'id' | 'date'>) => {
       const today = new Date().toISOString().slice(0, 10);
       const id = `exam-${Date.now()}`;
+      const simObj: ExamSimulationAttempt = { ...attempt, id, date: new Date().toISOString() };
+      const sessObj: StudySessionLog = {
+        id: `sess-exam-${Date.now()}`,
+        date: today,
+        subject: attempt.subject,
+        minutes: Math.max(10, Math.round(attempt.durationSeconds / 60)),
+        activity: `Board Exam Simulation (${attempt.percentage}%)`,
+      };
       setState((prev) => {
         const nextStreak =
           prev.profile.studyStreakDays === 0
@@ -1137,17 +1245,8 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             studyStreakDays: nextStreak,
             lastActiveDate: today,
           },
-          examSimAttempts: [{ ...attempt, id, date: new Date().toISOString() }, ...prev.examSimAttempts].slice(0, 50),
-          studySessions: [
-            ...prev.studySessions,
-            {
-              id: `sess-exam-${Date.now()}`,
-              date: today,
-              subject: attempt.subject,
-              minutes: Math.max(10, Math.round(attempt.durationSeconds / 60)),
-              activity: `Board Exam Simulation (${attempt.percentage}%)`,
-            },
-          ],
+          examSimAttempts: [simObj, ...prev.examSimAttempts].slice(0, 50),
+          studySessions: [...prev.studySessions, sessObj],
           xp: prev.xp + earned,
           xpHistory: [
             {
@@ -1163,12 +1262,23 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const evalRes = evaluateAchievements(updated, gamificationConfig);
         return { ...updated, ...evalRes };
       });
+      if (auth.currentUser?.emailVerified) {
+        void createExamSimulationCloud(auth.currentUser.uid, simObj);
+        void createStudySessionCloud(auth.currentUser.uid, sessObj);
+      }
     },
     [gamificationConfig]
   );
 
   const completeDailyChallenge = useCallback(
     (date: string, questionIds: string[], answers: Record<string, number>, score: number) => {
+      const sessObj: StudySessionLog = {
+        id: `sess-daily-${Date.now()}`,
+        date,
+        subject: 'biology',
+        minutes: 10,
+        activity: `Daily Challenge (${score}/${questionIds.length})`,
+      };
       setState((prev) => {
         const sourceKey = `daily:${date}`;
         const existingRecord = prev.dailyChallenges[date];
@@ -1201,16 +1311,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               xpAwarded: earned,
             },
           },
-          studySessions: [
-            ...prev.studySessions,
-            {
-              id: `sess-daily-${Date.now()}`,
-              date,
-              subject: 'biology',
-              minutes: 10,
-              activity: `Daily Challenge (${score}/${questionIds.length})`,
-            },
-          ],
+          studySessions: [...prev.studySessions, sessObj],
           xp: prev.xp + earned,
           xpHistory: [
             {
@@ -1226,23 +1327,27 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const evalRes = evaluateAchievements(updated, gamificationConfig);
         return { ...updated, ...evalRes };
       });
+      if (auth.currentUser?.emailVerified) {
+        void createStudySessionCloud(auth.currentUser.uid, sessObj);
+      }
     },
     [gamificationConfig]
   );
 
   const logStudySession = useCallback((session: Omit<StudySessionLog, 'id' | 'date'>) => {
     const today = new Date().toISOString().slice(0, 10);
+    const sessObj: StudySessionLog = {
+      ...session,
+      id: `sess-${Date.now()}`,
+      date: today,
+    };
     setState((prev) => ({
       ...prev,
-      studySessions: [
-        ...prev.studySessions,
-        {
-          ...session,
-          id: `sess-${Date.now()}`,
-          date: today,
-        },
-      ],
+      studySessions: [...prev.studySessions, sessObj],
     }));
+    if (auth.currentUser?.emailVerified) {
+      void createStudySessionCloud(auth.currentUser.uid, sessObj);
+    }
   }, []);
 
   const toggleChapterCompleted = useCallback(
@@ -1526,6 +1631,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     loadDemoData,
     resetDemoData,
     setAuthSession,
+    signInWithGoogleAccount,
     signOut,
     syncFromCloud,
     refreshDynamicContent,

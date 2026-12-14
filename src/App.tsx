@@ -6,6 +6,7 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { BackgroundUploadTray } from './components/BackgroundUploadTray';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { PublicLayout } from './components/PublicLayout';
 import { WorkspaceLayout } from './components/WorkspaceLayout';
 import { EduProvider } from './context/EduContext';
@@ -91,67 +92,69 @@ const RouteMetaUpdater: React.FC = () => {
 
 export default function App() {
   return (
-    <EduProvider>
-      <BrowserRouter>
-        <UploadProvider>
-          <RouteMetaUpdater />
-          <Routes>
-            {/* Public Marketing & Syllabus Routes */}
-            <Route path="/" element={<LandingPage />} />
-            <Route path="/about" element={<PublicAboutPage />} />
-            <Route path="/classes" element={<PublicClassesPage />} />
-            <Route path="/classes/:classLevel" element={<PublicClassesPage />} />
-            <Route path="/subjects" element={<PublicSubjectsPage />} />
-            <Route path="/past-papers" element={<PublicPastPapersPage />} />
-            <Route path="/ai-assistant" element={<PublicAiInfoPage />} />
-            <Route path="/contact" element={<PublicContactPage />} />
-            <Route path="/login" element={<AuthPage mode="login" />} />
-            <Route path="/register" element={<AuthPage mode="register" />} />
-            <Route
-              path="/admin"
-              element={
-                <PublicLayout>
-                  <div className="mx-auto max-w-[1100px] px-6 py-12">
-                    <AdminConsolePage />
-                  </div>
-                </PublicLayout>
-              }
-            />
+    <ErrorBoundary>
+      <EduProvider>
+        <BrowserRouter>
+          <UploadProvider>
+            <RouteMetaUpdater />
+            <Routes>
+              {/* Public Marketing & Syllabus Routes */}
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/about" element={<PublicAboutPage />} />
+              <Route path="/classes" element={<PublicClassesPage />} />
+              <Route path="/classes/:classLevel" element={<PublicClassesPage />} />
+              <Route path="/subjects" element={<PublicSubjectsPage />} />
+              <Route path="/past-papers" element={<PublicPastPapersPage />} />
+              <Route path="/ai-assistant" element={<PublicAiInfoPage />} />
+              <Route path="/contact" element={<PublicContactPage />} />
+              <Route path="/login" element={<AuthPage mode="login" />} />
+              <Route path="/register" element={<AuthPage mode="register" />} />
+              <Route
+                path="/admin"
+                element={
+                  <PublicLayout>
+                    <div className="mx-auto max-w-[1100px] px-6 py-12">
+                      <AdminConsolePage />
+                    </div>
+                  </PublicLayout>
+                }
+              />
 
-            {/* Student Smart Learning Workspace Routes */}
-            <Route
-              path="/app/*"
-              element={
-                <WorkspaceLayout>
-                  <Routes>
-                    <Route index element={<DashboardPage />} />
-                    <Route path="textbooks" element={<TextbooksPage />} />
-                    <Route path="subjects" element={<SubjectsPage />} />
-                    <Route path="papers" element={<PapersPage />} />
-                    <Route path="saved" element={<PapersPage savedOnly />} />
-                    <Route path="tests" element={<PracticeTestsPage />} />
-                    <Route path="qa" element={<SolvedQaPage />} />
-                    <Route path="diagrams" element={<DiagramStudioPage />} />
-                    <Route path="intelligence" element={<PaperIntelligencePage />} />
-                    <Route path="notes" element={<NotesLibraryPage />} />
-                    <Route path="assistant" element={<AiAssistantPage />} />
-                    <Route path="planner" element={<StudyPlannerPage />} />
-                    <Route path="formulas" element={<FormulasPage />} />
-                    <Route path="progress" element={<ProgressPage />} />
-                    <Route path="history" element={<ProgressPage />} />
-                    <Route path="about" element={<AboutPage />} />
-                    <Route path="profile" element={<ProfileSettingsPage />} />
-                    <Route path="admin" element={<AdminConsolePage />} />
-                    <Route path="*" element={<Navigate to="/app" replace />} />
-                  </Routes>
-                </WorkspaceLayout>
-              }
-            />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-          <BackgroundUploadTray />
-        </UploadProvider>
-      </BrowserRouter>
-    </EduProvider>
+              {/* Student Smart Learning Workspace Routes */}
+              <Route
+                path="/app/*"
+                element={
+                  <WorkspaceLayout>
+                    <Routes>
+                      <Route index element={<DashboardPage />} />
+                      <Route path="textbooks" element={<TextbooksPage />} />
+                      <Route path="subjects" element={<SubjectsPage />} />
+                      <Route path="papers" element={<PapersPage />} />
+                      <Route path="saved" element={<PapersPage savedOnly />} />
+                      <Route path="tests" element={<PracticeTestsPage />} />
+                      <Route path="qa" element={<SolvedQaPage />} />
+                      <Route path="diagrams" element={<DiagramStudioPage />} />
+                      <Route path="intelligence" element={<PaperIntelligencePage />} />
+                      <Route path="notes" element={<NotesLibraryPage />} />
+                      <Route path="assistant" element={<AiAssistantPage />} />
+                      <Route path="planner" element={<StudyPlannerPage />} />
+                      <Route path="formulas" element={<FormulasPage />} />
+                      <Route path="progress" element={<ProgressPage />} />
+                      <Route path="history" element={<ProgressPage />} />
+                      <Route path="about" element={<AboutPage />} />
+                      <Route path="profile" element={<ProfileSettingsPage />} />
+                      <Route path="admin" element={<AdminConsolePage />} />
+                      <Route path="*" element={<Navigate to="/app" replace />} />
+                    </Routes>
+                  </WorkspaceLayout>
+                }
+              />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+            <BackgroundUploadTray />
+          </UploadProvider>
+        </BrowserRouter>
+      </EduProvider>
+    </ErrorBoundary>
   );
 }

@@ -23,6 +23,12 @@ import {
 } from 'lucide-react';
 import { RichMessageRenderer } from '../../components/RichMessageRenderer';
 import { useEdu } from '../../context/EduContext';
+import { auth } from '../../lib/firebase';
+import {
+  deleteConversationCloud,
+  loadConversationsCloud,
+  saveConversationCloud,
+} from '../../lib/firestoreStore';
 import type {
   AiConversationThread,
   ChatMessage,
@@ -193,41 +199,16 @@ export const AiAssistantPage: React.FC = () => {
       // ignore
     }
 
-    if (authSession) {
-      const headers: Record<string, string> = {};
-      if (authSession.token) headers.Authorization = `Bearer ${authSession.token}`;
-      fetch('/api/student/conversations', { credentials: 'include', headers })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (data && Array.isArray(data.conversations) && data.conversations.length > 0) {
-            const loaded: AiConversationThread[] = data.conversations.map(
-              (c: {
-                id: string;
-                title: string;
-                subject: TutorSubjectId;
-                classLevel: ClassLevel | 'general';
-                messages: Array<{ role: 'user' | 'assistant'; content: string; createdAt?: string; source?: 'gemini' | 'error' }>;
-                updatedAt: string;
-              }) => ({
-                id: c.id,
-                title: c.title,
-                subject: c.subject || 'biology',
-                classLevel: c.classLevel || '9',
-                updatedAt: c.updatedAt,
-                messages:
-                  c.messages.length > 0
-                    ? c.messages.map((m, idx) => ({
-                        id: `${c.id}-m-${idx}`,
-                        role: m.role,
-                        content: m.content,
-                        timestamp: m.createdAt || c.updatedAt,
-                        source: m.source || 'gemini',
-                      }))
-                    : [WELCOME_MSG],
-              })
-            );
-            setThreads(loaded);
-            setActiveThreadId(loaded[0].id);
+    if (auth.currentUser?.emailVerified) {
+      loadConversationsCloud(auth.currentUser.uid)
+        .then((loaded) => {
+          if (loaded.length > 0) {
+            const hydrated = loaded.map((th) => ({
+              ...th,
+              messages: th.messages.length > 0 ? th.messages : [WELCOME_MSG],
+            }));
+            setThreads(hydrated);
+            setActiveThreadId(hydrated[0].id);
           }
         })
         .catch(() => {});
@@ -257,34 +238,11 @@ export const AiAssistantPage: React.FC = () => {
   }, []);
 
   async function persistThreadToServer(thread: AiConversationThread) {
-    if (!authSession || !isOnline) return;
+    if (!auth.currentUser?.emailVerified || !isOnline) return;
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'EduBridge',
-      };
-      if (authSession.token) headers.Authorization = `Bearer ${authSession.token}`;
-      await fetch('/api/student/conversations', {
-        method: 'POST',
-        credentials: 'include',
-        headers,
-        body: JSON.stringify({
-          id: thread.id,
-          title: thread.title,
-          subject: thread.subject,
-          classLevel: thread.classLevel,
-          messages: thread.messages
-            .filter((m) => m.id !== 'welcome-ai')
-            .map((m) => ({
-              role: m.role,
-              content: m.content,
-              createdAt: m.timestamp,
-              source: m.source,
-            })),
-        }),
-      });
+      await saveConversationCloud(auth.currentUser.uid, thread);
     } catch {
-      // Non-fatal server sync
+      // Non-fatal cloud sync
     }
   }
 
@@ -311,14 +269,8 @@ export const AiAssistantPage: React.FC = () => {
 
   async function handleDeleteThread(threadId: string) {
     if (loading) return;
-    if (authSession && isOnline) {
-      const headers: Record<string, string> = { 'X-Requested-With': 'EduBridge' };
-      if (authSession.token) headers.Authorization = `Bearer ${authSession.token}`;
-      fetch(`/api/student/conversations/${encodeURIComponent(threadId)}`, {
-        method: 'DELETE',
-        credentials: 'include',
-        headers,
-      }).catch(() => {});
+    if (auth.currentUser?.emailVerified && isOnline) {
+      deleteConversationCloud(auth.currentUser.uid, threadId).catch(() => {});
     }
     setThreads((prev) => {
       const remaining = prev.filter((th) => th.id !== threadId);

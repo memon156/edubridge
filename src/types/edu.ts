@@ -70,6 +70,7 @@ export interface TextbookRecord {
   language: MediumLanguage;
   description: string;
   pdfUrl?: string;
+  officialPortalUrl?: string;
   fileName?: string;
   fileSizeBytes?: number;
   chaptersList: string[];
@@ -204,7 +205,23 @@ export interface ScienceDiagram {
     | 'chemical-bonding'
     | 'periodic-table'
     | 'geometry-figures'
-    | 'math-graphs';
+    | 'math-graphs'
+    | 'enzyme-lock-key'
+    | 'nephron'
+    | 'reflex-arc'
+    | 'flower-reproduction'
+    | 'dna-helix'
+    | 'carbon-nitrogen-cycle'
+    | 'vernier-micrometer'
+    | 'kinematics-graphs'
+    | 'pendulum-shm'
+    | 'convex-lens-ray'
+    | 'logic-gates'
+    | 'electrolysis-cell'
+    | 'solvay-haber'
+    | 'venn-sets'
+    | 'trigonometry-ratios'
+    | 'network-topologies';
 }
 
 export interface TopicFrequencyItem {

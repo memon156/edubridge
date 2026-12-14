@@ -13,6 +13,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PublicLayout } from '../components/PublicLayout';
 import { CardSkeleton, EmptyState } from '../components/UiStates';
 import { useEdu } from '../context/EduContext';
+import { submitContactMessageToFirestore } from '../lib/firestoreStore';
 import type { ClassLevel } from '../types/edu';
 
 export const PublicAboutPage: React.FC = () => {
@@ -399,24 +400,14 @@ export const PublicContactPage: React.FC = () => {
     setStatus('sending');
     setError('');
     try {
-      const res = await fetch('/api/contact', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, message }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setStatus('error');
-        setError(data.error || 'Could not submit message.');
-        return;
-      }
+      await submitContactMessageToFirestore({ name, email, message });
       setStatus('sent');
       setName('');
       setEmail('');
       setMessage('');
-    } catch {
+    } catch (err: unknown) {
       setStatus('error');
-      setError('Network error while submitting contact form.');
+      setError(err instanceof Error ? err.message : 'Unable to submit contact form right now.');
     }
   }
 

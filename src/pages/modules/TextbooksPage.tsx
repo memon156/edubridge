@@ -10,16 +10,29 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  HardDriveDownload,
   Layers,
+  LogIn,
   Plus,
   Search,
+  Trash2,
   Upload,
+  Wifi,
   X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useEdu } from '../../context/EduContext';
 import { useUploads } from '../../context/UploadContext';
 import type { ClassLevel, MediumLanguage, SubjectId, TextbookRecord } from '../../types/edu';
+import {
+  cachePdfOffline,
+  getPdfDeliveryUrl,
+  isLowBandwidthMode,
+  isPdfCachedOffline,
+  isSameOriginPdfUrl,
+  removePdfFromOfflineCache,
+  setLowBandwidthMode,
+} from '../../utils/offlineCache';
 import { formatFileSizeMb, isValidPdfSelection } from '../../utils/uploadTextbookPdf';
 
 export const TextbooksPage: React.FC = () => {
@@ -36,6 +49,7 @@ export const TextbooksPage: React.FC = () => {
     addNote,
     pushNotification,
     authSession,
+    signInWithGoogleAccount,
     platformSettings,
   } = useEdu();
   const { uploads, startTextbookUpload, cancelUpload } = useUploads();
@@ -49,6 +63,9 @@ export const TextbooksPage: React.FC = () => {
   const [showPdfPreview, setShowPdfPreview] = useState(false);
   const [chapterQuery, setChapterQuery] = useState('');
   const [savedToast, setSavedToast] = useState('');
+  const [lowBandwidth, setLowBandwidth] = useState<boolean>(() => isLowBandwidthMode());
+  const [bookCachedOffline, setBookCachedOffline] = useState(false);
+  const [cachingBook, setCachingBook] = useState(false);
 
   // Add PDF Book Modal State
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -203,6 +220,42 @@ export const TextbooksPage: React.FC = () => {
     () => filteredBooks.find((tb) => tb.id === selectedId) || filteredBooks[0] || null,
     [filteredBooks, selectedId]
   );
+
+  useEffect(() => {
+    let active = true;
+    if (activeBook?.pdfUrl && isSameOriginPdfUrl(activeBook.pdfUrl)) {
+      void isPdfCachedOffline(activeBook.pdfUrl).then((res) => {
+        if (active) setBookCachedOffline(res);
+      });
+    } else {
+      setBookCachedOffline(false);
+    }
+    return () => {
+      active = false;
+    };
+  }, [activeBook?.pdfUrl]);
+
+  async function handleToggleOfflineCache(book: TextbookRecord) {
+    if (!book.pdfUrl || cachingBook) return;
+    if (bookCachedOffline) {
+      await removePdfFromOfflineCache(book.pdfUrl);
+      setBookCachedOffline(false);
+      setSavedToast('Removed offline copy');
+      window.setTimeout(() => setSavedToast(''), 2200);
+      return;
+    }
+    setCachingBook(true);
+    const res = await cachePdfOffline(book.pdfUrl);
+    setCachingBook(false);
+    if (res.ok) {
+      setBookCachedOffline(true);
+      setSavedToast('Saved for offline reading');
+      window.setTimeout(() => setSavedToast(''), 2400);
+    } else {
+      setSavedToast(res.error || 'Offline save failed');
+      window.setTimeout(() => setSavedToast(''), 2800);
+    }
+  }
 
   const matchingChapters = useMemo(() => {
     if (!activeBook) return [];
@@ -442,41 +495,88 @@ export const TextbooksPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Honest PDF Availability Bar */}
+              {/* Honest PDF Availability & Low-Bandwidth Offline Bar */}
               {activeBook.availability === 'uploaded-pdf' && activeBook.pdfUrl ? (
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 text-xs text-emerald-800 dark:text-emerald-300">
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    <span className="tabular-nums">
-                      <strong>Verified PDF Ready{activeBook.fileSizeBytes ? ` (${formatFileSizeMb(activeBook.fileSizeBytes)})` : ''}:</strong> Read inline, open in a full tab, or download for offline study.
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowPdfPreview((v) => !v)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-600/40 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:bg-[#0D1B2D] dark:text-emerald-300 whitespace-nowrap shrink-0"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                      <span>{showPdfPreview ? 'Hide PDF Reader' : 'Read PDF Inline'}</span>
-                    </button>
-                    <a
-                      href={activeBook.pdfUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-slate-200 whitespace-nowrap shrink-0"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      <span>Full Tab</span>
-                    </a>
-                    <a
-                      href={activeBook.pdfUrl}
-                      download={activeBook.fileName || undefined}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] whitespace-nowrap shrink-0"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      <span>Download PDF</span>
-                    </a>
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 text-xs text-emerald-800 dark:text-emerald-300">
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      <span className="tabular-nums">
+                        <strong>Verified PDF Ready{activeBook.fileSizeBytes ? ` (${formatFileSizeMb(activeBook.fileSizeBytes)})` : ''}:</strong>{' '}
+                        {lowBandwidth ? 'Low-bandwidth 512 KB range streaming active.' : 'Read inline, cache offline, or download.'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !lowBandwidth;
+                          setLowBandwidth(next);
+                          setLowBandwidthMode(next);
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
+                          lowBandwidth
+                            ? 'border-amber-500/50 bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                            : 'border-slate-300 bg-white text-slate-700 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-slate-200'
+                        }`}
+                      >
+                        <Wifi className="h-3.5 w-3.5" />
+                        <span>{lowBandwidth ? 'Low-Bandwidth: On' : 'Low-Bandwidth'}</span>
+                      </button>
+                      {isSameOriginPdfUrl(activeBook.pdfUrl) && (
+                        <button
+                          type="button"
+                          disabled={cachingBook}
+                          onClick={() => handleToggleOfflineCache(activeBook)}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
+                            bookCachedOffline
+                              ? 'border-emerald-600/50 bg-emerald-500/20 text-emerald-900 dark:text-emerald-200'
+                              : 'border-slate-300 bg-white text-slate-700 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-slate-200'
+                          }`}
+                        >
+                          {bookCachedOffline ? <Trash2 className="h-3.5 w-3.5" /> : <HardDriveDownload className="h-3.5 w-3.5" />}
+                          <span>
+                            {cachingBook ? 'Caching...' : bookCachedOffline ? 'Saved Offline' : 'Save Offline'}
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowPdfPreview((v) => !v)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-600/40 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:bg-[#0D1B2D] dark:text-emerald-300 whitespace-nowrap shrink-0"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>{showPdfPreview ? 'Hide PDF Reader' : 'Read PDF Inline'}</span>
+                      </button>
+                      <a
+                        href={getPdfDeliveryUrl(activeBook.pdfUrl, lowBandwidth)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-slate-200 whitespace-nowrap shrink-0"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>Full Tab</span>
+                      </a>
+                      <a
+                        href={getPdfDeliveryUrl(activeBook.pdfUrl, false)}
+                        download={activeBook.fileName || undefined}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] whitespace-nowrap shrink-0"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Download PDF</span>
+                      </a>
+                      {(activeBook.officialPortalUrl || activeBook.pdfUrl.startsWith('https://')) && (
+                        <a
+                          href={activeBook.officialPortalUrl || activeBook.pdfUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-slate-200 whitespace-nowrap shrink-0"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>STBB E-Books</span>
+                        </a>
+                      )}
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -484,7 +584,10 @@ export const TextbooksPage: React.FC = () => {
                   <div className="flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-300">
                     <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                     <span>
-                      <strong>{t('notYetUploaded')}:</strong> Full textbook PDF has not been uploaded to this workspace yet. You can upload a PDF copy from your device right here.
+                      <strong>
+                        {activeBook.availability === 'chapter-guide' ? 'STBB Syllabus Guide Active:' : t('notYetUploaded')}
+                      </strong>{' '}
+                      Full unit list and key definitions are ready below. Open the official STBB Jamshoro portal or upload your own PDF copy.
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -498,9 +601,9 @@ export const TextbooksPage: React.FC = () => {
                         <span>Upload PDF</span>
                       </button>
                     )}
-                    {activeBook.pdfUrl && activeBook.pdfUrl.startsWith('https://') && (
+                    {(activeBook.officialPortalUrl || (activeBook.pdfUrl && activeBook.pdfUrl.startsWith('https://'))) && (
                       <a
-                        href={activeBook.pdfUrl}
+                        href={activeBook.officialPortalUrl || activeBook.pdfUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-[#1E3554] px-3 py-1.5 text-xs font-semibold hover:bg-white/60 dark:hover:bg-[#0D1B2D] whitespace-nowrap shrink-0"
@@ -517,7 +620,7 @@ export const TextbooksPage: React.FC = () => {
                 <div className="space-y-2">
                   <iframe
                     title={activeBook.title}
-                    src={activeBook.pdfUrl}
+                    src={getPdfDeliveryUrl(activeBook.pdfUrl, lowBandwidth)}
                     className="h-[65vh] w-full rounded-xl border border-slate-200 dark:border-[#1E3554] bg-white"
                   />
                 </div>
@@ -635,6 +738,19 @@ export const TextbooksPage: React.FC = () => {
             </div>
 
             <form onSubmit={handleSubmitBookUpload} className="space-y-3.5">
+              {!authSession && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+                  <span>Sign in with Google first to publish uploaded PDF books to the cloud library.</span>
+                  <button
+                    type="button"
+                    onClick={() => void signInWithGoogleAccount()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F]"
+                  >
+                    <LogIn className="h-3.5 w-3.5" />
+                    <span>Sign in with Google</span>
+                  </button>
+                </div>
+              )}
               {/* Drag & Drop / Device Picker */}
               <label
                 onDragOver={(ev) => {

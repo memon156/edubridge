@@ -55,13 +55,25 @@ function cleanupStaleChunkSessions() {
   }
 }
 
-// Session signing secret must remain stable across restarts in production.
-// A missing/weak production secret should fail fast instead of silently invalidating sessions.
-const configuredSessionSecret = process.env.SESSION_SECRET;
-if (process.env.NODE_ENV === 'production' && (!configuredSessionSecret || configuredSessionSecret.length < 32)) {
-  throw new Error('SESSION_SECRET must be configured with at least 32 characters in production.');
+function resolveSessionSecret(): string {
+  const configured = process.env.SESSION_SECRET?.trim();
+  if (configured && configured.length >= 32) {
+    return configured;
+  }
+  const secretPath = path.join(DATA_DIR, '.session-secret');
+  try {
+    if (fs.existsSync(secretPath)) {
+      const existing = fs.readFileSync(secretPath, 'utf8').trim();
+      if (existing.length >= 32) return existing;
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(secretPath, generated, { mode: 0o600 });
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
 }
-const SESSION_SECRET = configuredSessionSecret || crypto.randomBytes(32).toString('hex');
+const SESSION_SECRET = resolveSessionSecret();
 
 const SESSION_COOKIE_NAME = 'eb_session';
 
@@ -1260,15 +1272,29 @@ async function startServer() {
     }
     const stat = fs.statSync(resolved);
     const total = stat.size;
+    const etag = `W/"${stat.size}-${Math.trunc(stat.mtimeMs)}"`;
+    const lastModified = stat.mtime.toUTCString();
+    const isLowBandwidth = String(req.query?.mode || '') === 'low-bandwidth';
+    const maxChunkBytes = isLowBandwidth ? 512 * 1024 : 2 * 1024 * 1024;
+
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${safeName.replace(/"/g, '')}"`);
     res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('ETag', etag);
+    res.setHeader('Last-Modified', lastModified);
+    res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
 
     const rangeHeader = req.headers.range;
+    if (!rangeHeader && req.headers['if-none-match'] === etag) {
+      res.status(304).end();
+      return;
+    }
+
     if (typeof rangeHeader === 'string' && rangeHeader.startsWith('bytes=')) {
       const [startStr, endStr] = rangeHeader.replace(/^bytes=/, '').split('-');
       const start = startStr ? Math.max(0, parseInt(startStr, 10)) : 0;
-      const end = endStr ? Math.min(total - 1, parseInt(endStr, 10)) : Math.min(total - 1, start + 2 * 1024 * 1024 - 1);
+      const requestedEnd = endStr ? Math.min(total - 1, parseInt(endStr, 10)) : start + maxChunkBytes - 1;
+      const end = Math.min(total - 1, requestedEnd, start + maxChunkBytes - 1);
       if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= total) {
         res.status(416).setHeader('Content-Range', `bytes */${total}`).end();
         return;
