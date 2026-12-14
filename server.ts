@@ -1144,6 +1144,10 @@ async function startServer() {
         ? targetPaperId.trim()
         : '';
     const existingRecord = cleanTargetId ? store.customPapers.find((p) => p.id === cleanTargetId) : undefined;
+    if (existingRecord && !isAdmin) {
+      res.status(403).json({ error: 'Only administrators can replace an existing past-paper record.' });
+      return;
+    }
     const id = cleanTargetId || `paper-${crypto.randomUUID().slice(0, 8)}`;
 
     let storedFileName: string | undefined;
@@ -1590,6 +1594,10 @@ async function startServer() {
         ? targetBookId.trim()
         : '';
     const existingRecord = cleanTargetId ? store.textbooks.find((tb) => tb.id === cleanTargetId) : undefined;
+    if (existingRecord && !isAdmin) {
+      res.status(403).json({ error: 'Only administrators can replace an existing textbook record.' });
+      return;
+    }
     const id = cleanTargetId || `tb-${crypto.randomUUID().slice(0, 8)}`;
 
     const safeDefs = Array.isArray(definitions)
@@ -1620,7 +1628,7 @@ async function startServer() {
       definitions: safeDefs,
       exercisesCount: Number(existingRecord?.exercisesCount) || 0,
       availability: 'uploaded-pdf',
-      contentStatus: 'published',
+      contentStatus: isAdmin ? 'published' : 'under-review',
       updatedAt: new Date().toISOString(),
     };
 
