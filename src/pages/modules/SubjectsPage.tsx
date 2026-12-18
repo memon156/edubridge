@@ -72,7 +72,13 @@ export const SubjectsPage: React.FC = () => {
               <button
                 key={lvl}
                 type="button"
-                onClick={() => setClassFilter(lvl)}
+                onClick={() => {
+                  setClassFilter(lvl);
+                  if (lvl !== 'all' && subjectFilter !== 'all') {
+                    const valid = allSubjects.some((s) => s.id === subjectFilter && s.classLevels.includes(lvl));
+                    if (!valid) setSubjectFilter('all');
+                  }
+                }}
                 className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
                   classFilter === lvl
                     ? 'bg-white text-slate-900 shadow-sm dark:bg-[#28C7F7] dark:text-[#07111F]'

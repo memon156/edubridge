@@ -107,7 +107,7 @@ export const SolvedQaPage: React.FC = () => {
       const data = await res.json();
       setAiExplanations((prev) => ({
         ...prev,
-        [item.id]: data.text || data.error || 'AI explanation is available when Gemini API key is configured on the server.',
+        [item.id]: data.text || data.error || 'AI explanation is temporarily unavailable right now.',
       }));
     } catch {
       setAiExplanations((prev) => ({
@@ -153,8 +153,13 @@ export const SolvedQaPage: React.FC = () => {
           <select
             value={classFilter}
             onChange={(e) => {
-              setClassFilter(e.target.value as 'all' | ClassLevel);
+              const lvl = e.target.value as 'all' | ClassLevel;
+              setClassFilter(lvl);
               setChapterFilter('all');
+              if (lvl !== 'all' && subjectFilter !== 'all') {
+                const valid = allSubjects.some((s) => s.id === subjectFilter && s.classLevels.includes(lvl));
+                if (!valid) setSubjectFilter('all');
+              }
             }}
             className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
           >

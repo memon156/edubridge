@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Award, CheckCircle2, ChevronRight, Flame, Play, Sparkles, XCircle } from 'lucide-react';
+import { Award, CheckCircle2, ChevronRight, Flame, Play, XCircle } from 'lucide-react';
 import { useEdu } from '../context/EduContext';
 import { SCIENCE_DIAGRAMS } from '../data/diagrams';
 import type { DiagramAnnotation, MCQQuestion } from '../types/edu';

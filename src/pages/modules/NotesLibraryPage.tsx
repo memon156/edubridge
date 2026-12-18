@@ -6,7 +6,6 @@ import {
   Copy,
   CopyPlus,
   Download,
-  ExternalLink,
   Eye,
   FileText,
   Folder,
@@ -15,11 +14,16 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Upload,
+  Wifi,
 } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { PdfInlineViewer } from '../../components/PdfInlineViewer';
 import { useEdu } from '../../context/EduContext';
 import { CURATED_STUDY_NOTES, type CuratedStudyNote } from '../../data/studyNotes';
-import type { AdminStructuredNote, ClassLevel, StudentNote, SubjectId } from '../../types/edu';
+import type { AdminStructuredNote, ClassLevel, StudentNote, SubjectId, UploadedNotePdf } from '../../types/edu';
+import { getPdfDeliveryUrl, getPdfDownloadUrl, isLowBandwidthMode, setLowBandwidthMode } from '../../utils/offlineCache';
+import { formatFileSizeMb } from '../../utils/uploadTextbookPdf';
 
 function renderFormattedLine(text: string): React.ReactNode {
   const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
@@ -99,6 +103,7 @@ export const NotesLibraryPage: React.FC = () => {
     t,
     notes,
     adminNotes,
+    uploadedNotes,
     allSubjects,
     bookmarkedNoteIds,
     toggleBookmarkNote,
@@ -106,13 +111,15 @@ export const NotesLibraryPage: React.FC = () => {
     addNote,
     updateNote,
     deleteNote,
+    authSession,
     pushNotification,
   } = useEdu();
+  const isAdmin = authSession?.role === 'admin';
   const [searchParams] = useSearchParams();
   const requestedNoteId = searchParams.get('note');
 
   const [selectedId, setSelectedId] = useState<string | null>(
-    requestedNoteId || CURATED_STUDY_NOTES[0]?.id || adminNotes[0]?.id || notes[0]?.id || null
+    requestedNoteId || CURATED_STUDY_NOTES[0]?.id || adminNotes[0]?.id || uploadedNotes[0]?.id || notes[0]?.id || null
   );
   const [sourceFilter, setSourceFilter] = useState<'all' | 'board' | 'personal' | 'bookmarks'>('all');
   const [search, setSearch] = useState('');
@@ -120,6 +127,7 @@ export const NotesLibraryPage: React.FC = () => {
   const [subjectFilter, setSubjectFilter] = useState<'all' | SubjectId>('all');
   const [folderFilter, setFolderFilter] = useState<string>('all');
   const [showPdfEmbed, setShowPdfEmbed] = useState(false);
+  const [lowBandwidth, setLowBandwidth] = useState<boolean>(() => isLowBandwidthMode());
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [title, setTitle] = useState('');
@@ -143,14 +151,25 @@ export const NotesLibraryPage: React.FC = () => {
     [adminNotes, selectedId]
   );
 
+  const selectedUploadedPdf: UploadedNotePdf | null = useMemo(
+    () => uploadedNotes.find((n) => n.id === selectedId) || null,
+    [uploadedNotes, selectedId]
+  );
+
   const selectedNote: StudentNote | null = useMemo(
     () => notes.find((n) => n.id === selectedId) || null,
     [notes, selectedId]
   );
 
   useEffect(() => {
+    if (requestedNoteId) {
+      setSelectedId(requestedNoteId);
+    }
+  }, [requestedNoteId]);
+
+  useEffect(() => {
     setAiSummary('');
-    setShowPdfEmbed(false);
+    setShowPdfEmbed(Boolean(selectedUploadedPdf));
     if (selectedNote) {
       setTitle(selectedNote.title);
       setSubject(selectedNote.subject);
@@ -167,6 +186,14 @@ export const NotesLibraryPage: React.FC = () => {
       setFolder(selectedCurated.folder);
       setTagsText(selectedCurated.tags.join(', '));
       setContent(selectedCurated.content);
+    } else if (selectedUploadedPdf) {
+      setTitle(selectedUploadedPdf.title);
+      setSubject(selectedUploadedPdf.subject);
+      setClassLevel(selectedUploadedPdf.classLevel);
+      setChapter(selectedUploadedPdf.chapter);
+      setFolder('Uploaded Notes PDF');
+      setTagsText(`${selectedUploadedPdf.board}, ${selectedUploadedPdf.year}, ${selectedUploadedPdf.language}`);
+      setContent(selectedUploadedPdf.extractedText || selectedUploadedPdf.extractedSnippet || selectedUploadedPdf.description);
     } else if (selectedStructured) {
       setTitle(selectedStructured.title);
       setSubject(selectedStructured.subject);
@@ -176,7 +203,7 @@ export const NotesLibraryPage: React.FC = () => {
       setTagsText(selectedStructured.language);
       setContent(selectedStructured.explanations || selectedStructured.overview);
     }
-  }, [selectedNote, selectedCurated, selectedStructured]);
+  }, [selectedNote, selectedCurated, selectedUploadedPdf, selectedStructured]);
 
   // Autosave existing selected personal note smoothly
   useEffect(() => {
@@ -238,6 +265,23 @@ export const NotesLibraryPage: React.FC = () => {
       return true;
     });
   }, [adminNotes, sourceFilter, bookmarkedNoteIds, search, classFilter, subjectFilter]);
+
+  const filteredUploadedNotes = useMemo(() => {
+    if (sourceFilter === 'personal') return [];
+    const q = search.trim().toLowerCase();
+    return uploadedNotes.filter((n) => {
+      if (sourceFilter === 'bookmarks' && !bookmarkedNoteIds.includes(n.id)) return false;
+      if (classFilter !== 'all' && n.classLevel !== classFilter) return false;
+      if (subjectFilter !== 'all' && n.subject !== subjectFilter) return false;
+      if (q) {
+        const hay = `${n.title} ${n.chapter} ${n.board} ${n.year} ${n.description} ${n.extractedSnippet || ''} ${
+          n.extractedText || ''
+        }`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [uploadedNotes, sourceFilter, bookmarkedNoteIds, classFilter, subjectFilter, search]);
 
   const filteredPersonal = useMemo(() => {
     if (sourceFilter === 'board') return [];
@@ -306,6 +350,25 @@ export const NotesLibraryPage: React.FC = () => {
     window.setTimeout(() => setSavedNotice(''), 2000);
   }
 
+  function handleCopyUploadedNoteToMyNotes(uNote: UploadedNotePdf) {
+    addNote({
+      title: `${uNote.title} (My Copy)`,
+      subject: uNote.subject,
+      classLevel: uNote.classLevel,
+      chapter: uNote.chapter,
+      folder: 'Board Revision',
+      tags: [uNote.board, String(uNote.year), 'PDF Note Copy'],
+      content: uNote.extractedText || uNote.extractedSnippet || uNote.description,
+    });
+    pushNotification({
+      title: 'Saved to My Notes',
+      message: `${uNote.title} extracted text was copied into your editable Notes.`,
+      category: 'system',
+    });
+    setSavedNotice('Copied to My Notes');
+    window.setTimeout(() => setSavedNotice(''), 2000);
+  }
+
   function handleSaveNewOrCurrent(e: React.FormEvent) {
     e.preventDefault();
     const tags = tagsText
@@ -342,10 +405,26 @@ export const NotesLibraryPage: React.FC = () => {
   }
 
   async function summarizeWithAi() {
-    const targetContent = selectedCurated ? selectedCurated.content : content;
-    const targetTitle = selectedCurated ? selectedCurated.title : title;
-    const targetSubject = selectedCurated ? selectedCurated.subject : subject;
-    const targetClass = selectedCurated ? selectedCurated.classLevel : classLevel;
+    const targetContent = selectedCurated
+      ? selectedCurated.content
+      : selectedUploadedPdf
+      ? selectedUploadedPdf.extractedText || selectedUploadedPdf.extractedSnippet || selectedUploadedPdf.description
+      : content;
+    const targetTitle = selectedCurated
+      ? selectedCurated.title
+      : selectedUploadedPdf
+      ? selectedUploadedPdf.title
+      : title;
+    const targetSubject = selectedCurated
+      ? selectedCurated.subject
+      : selectedUploadedPdf
+      ? selectedUploadedPdf.subject
+      : subject;
+    const targetClass = selectedCurated
+      ? selectedCurated.classLevel
+      : selectedUploadedPdf
+      ? selectedUploadedPdf.classLevel
+      : classLevel;
     if (!targetContent.trim()) return;
     setAiLoading(true);
     try {
@@ -386,6 +465,14 @@ export const NotesLibraryPage: React.FC = () => {
             >
               <Download className="h-4 w-4" />
             </button>
+            <Link
+              to="/app/admin?tab=pdf-uploads&type=notes"
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-xs font-semibold text-sky-700 dark:text-[#28C7F7] hover:bg-sky-500/20"
+              title={isAdmin ? 'Upload Notes PDF via Background Queue' : 'Unlock Admin Console to upload Notes PDFs'}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>{isAdmin ? 'Upload PDF' : 'Admin PDF'}</span>
+            </Link>
             <button
               type="button"
               onClick={handleCreateNew}
@@ -402,7 +489,7 @@ export const NotesLibraryPage: React.FC = () => {
           {(
             [
               { id: 'all', label: 'All' },
-              { id: 'board', label: `Board (${CURATED_STUDY_NOTES.length + adminNotes.length})` },
+              { id: 'board', label: `Board (${CURATED_STUDY_NOTES.length + adminNotes.length + uploadedNotes.length})` },
               { id: 'personal', label: `My (${notes.length})` },
               { id: 'bookmarks', label: `Saved (${bookmarkedNoteIds.length})` },
             ] as const
@@ -530,6 +617,42 @@ export const NotesLibraryPage: React.FC = () => {
             </div>
           )}
 
+          {filteredUploadedNotes.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#28C7F7] px-1">
+                Uploaded Board Notes PDFs
+              </p>
+              {filteredUploadedNotes.map((un) => (
+                <button
+                  key={un.id}
+                  type="button"
+                  onClick={() =>
+                    selectNoteAndTrack(
+                      un.id,
+                      un.title,
+                      `Class ${un.classLevel} · ${un.subject.toUpperCase()} · ${un.year}`
+                    )
+                  }
+                  className={`w-full rounded-xl border p-3 text-start transition-colors ${
+                    selectedId === un.id
+                      ? 'border-[#28C7F7] bg-sky-50 dark:bg-[#0D1B2D]'
+                      : 'border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-semibold text-xs text-slate-900 dark:text-white line-clamp-2">{un.title}</p>
+                    <span className="shrink-0 text-[10px] font-bold text-sky-700 dark:text-[#28C7F7] tabular-nums">
+                      PDF{un.pageCount ? ` · ${un.pageCount}p` : ''}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500 truncate">
+                    Class {un.classLevel} · {un.subject.toUpperCase()} · {un.chapter} ({un.year})
+                  </p>
+                </button>
+              ))}
+            </div>
+          )}
+
           {filteredPersonal.length > 0 && (
             <div className="space-y-1.5 pt-1">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-[#A8B7CA] px-1">
@@ -558,9 +681,12 @@ export const NotesLibraryPage: React.FC = () => {
             </div>
           )}
 
-          {filteredStructured.length === 0 && filteredCurated.length === 0 && filteredPersonal.length === 0 && (
-            <p className="text-xs text-slate-500 py-4 text-center">No matching notes found.</p>
-          )}
+          {filteredStructured.length === 0 &&
+            filteredCurated.length === 0 &&
+            filteredUploadedNotes.length === 0 &&
+            filteredPersonal.length === 0 && (
+              <p className="text-xs text-slate-500 py-4 text-center">No matching notes found.</p>
+            )}
         </div>
       </div>
 
@@ -817,28 +943,142 @@ export const NotesLibraryPage: React.FC = () => {
           )}
 
           {showPdfEmbed && selectedCurated.pdfUrl ? (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-[#A8B7CA]">
-                <span>Embedded PDF ({selectedCurated.pageCount} pages)</span>
-                <a
-                  href={selectedCurated.pdfUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-sky-600 dark:text-[#28C7F7] hover:underline"
-                >
-                  <span>Open in New Tab</span>
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
-              <iframe
-                title={selectedCurated.title}
-                src={selectedCurated.pdfUrl}
-                className="h-[68vh] w-full rounded-xl border border-slate-200 dark:border-[#1E3554] bg-white"
-              />
-            </div>
+            <PdfInlineViewer
+              url={selectedCurated.pdfUrl}
+              title={selectedCurated.title}
+              lowBandwidth={lowBandwidth}
+              heightClass="h-[68vh]"
+            />
           ) : (
             <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-5 dark:border-[#1E3554] dark:bg-[#0D1B2D] max-h-[68vh] overflow-y-auto">
               <FormattedStudyContent content={selectedCurated.content} />
+            </div>
+          )}
+        </div>
+      ) : selectedUploadedPdf ? (
+        <div className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-sky-700 dark:text-[#28C7F7] font-semibold">
+              <FileText className="h-4 w-4" />
+              <span>
+                {selectedUploadedPdf.board} · {selectedUploadedPdf.year} · {selectedUploadedPdf.language}
+                {selectedUploadedPdf.pageCount ? ` · ${selectedUploadedPdf.pageCount} pages` : ''}
+                {selectedUploadedPdf.fileSizeBytes ? ` · ${formatFileSizeMb(selectedUploadedPdf.fileSizeBytes)}` : ''}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 no-print">
+              <button
+                type="button"
+                onClick={() => toggleBookmarkNote(selectedUploadedPdf.id)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                  bookmarkedNoteIds.includes(selectedUploadedPdf.id)
+                    ? 'border-[#28C7F7] bg-[#28C7F7]/15 text-sky-700 dark:text-[#28C7F7]'
+                    : 'border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                <Bookmark className="h-3.5 w-3.5" />
+                <span>{bookmarkedNoteIds.includes(selectedUploadedPdf.id) ? t('bookmarked') : t('bookmark')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !lowBandwidth;
+                  setLowBandwidth(next);
+                  setLowBandwidthMode(next);
+                }}
+                className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                  lowBandwidth
+                    ? 'border-amber-500/50 bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                    : 'border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                <Wifi className="h-3.5 w-3.5" />
+                <span>{lowBandwidth ? 'Low-Bandwidth: On' : 'Low-Bandwidth'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowPdfEmbed((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                  showPdfEmbed
+                    ? 'border-[#28C7F7] bg-[#28C7F7]/15 text-sky-700 dark:text-[#28C7F7]'
+                    : 'border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {showPdfEmbed ? <BookOpen className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                <span>{showPdfEmbed ? 'Show Extracted Text' : 'View PDF Inline'}</span>
+              </button>
+
+              <a
+                href={getPdfDownloadUrl(selectedUploadedPdf.pdfUrl)}
+                download={selectedUploadedPdf.fileName}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] touch-manipulation"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Download PDF</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={() => handleCopyUploadedNoteToMyNotes(selectedUploadedPdf)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-[#0D1B2D]"
+              >
+                <CopyPlus className="h-3.5 w-3.5" />
+                <span>Copy to My Notes</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span>Print</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={aiLoading}
+                onClick={summarizeWithAi}
+                className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/40 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 disabled:opacity-50"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>{aiLoading ? 'Summarizing...' : t('aiSummarize')}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="border-b border-slate-200 dark:border-[#1E3554] pb-3">
+            <p className="text-xs font-medium text-slate-500 dark:text-[#A8B7CA]">
+              Class {selectedUploadedPdf.classLevel} · {selectedUploadedPdf.subject.toUpperCase()} · {selectedUploadedPdf.chapter}
+            </p>
+            <h2 className="mt-1 font-display text-lg font-bold text-slate-900 dark:text-white">
+              {selectedUploadedPdf.title}
+            </h2>
+            <p className="mt-1 text-xs text-slate-600 dark:text-[#A8B7CA]">{selectedUploadedPdf.description}</p>
+          </div>
+
+          {aiSummary && (
+            <div className="rounded-xl border border-indigo-500/30 bg-indigo-50/50 p-4 text-xs whitespace-pre-line dark:bg-indigo-950/30">
+              <p className="font-bold text-indigo-700 dark:text-indigo-300 mb-1">AI Revision Summary</p>
+              {aiSummary}
+            </div>
+          )}
+
+          {showPdfEmbed ? (
+            <PdfInlineViewer
+              url={getPdfDeliveryUrl(selectedUploadedPdf.pdfUrl, lowBandwidth)}
+              title={selectedUploadedPdf.title}
+              fileName={selectedUploadedPdf.fileName}
+              lowBandwidth={lowBandwidth}
+              heightClass="h-[68vh]"
+            />
+          ) : (
+            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-5 dark:border-[#1E3554] dark:bg-[#0D1B2D] max-h-[68vh] overflow-y-auto space-y-2 text-xs leading-relaxed text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
+              {selectedUploadedPdf.extractedText || selectedUploadedPdf.extractedSnippet || selectedUploadedPdf.description}
             </div>
           )}
         </div>

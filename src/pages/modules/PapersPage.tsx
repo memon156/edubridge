@@ -17,7 +17,8 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { PdfInlineViewer } from '../../components/PdfInlineViewer';
 import { CardSkeleton, EmptyState } from '../../components/UiStates';
 import { useEdu } from '../../context/EduContext';
 import { useUploads } from '../../context/UploadContext';
@@ -33,6 +34,7 @@ import type {
 import {
   cachePdfOffline,
   getPdfDeliveryUrl,
+  getPdfDownloadUrl,
   isLowBandwidthMode,
   isPdfCachedOffline,
   isSameOriginPdfUrl,
@@ -54,7 +56,6 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
     t,
     allPapers,
     allSubjects,
-    platformSettings,
     isLoadingPapers,
     savedPaperIds,
     toggleSavePaper,
@@ -62,6 +63,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
     authSession,
     signInWithGoogleAccount,
   } = useEdu();
+  const isAdmin = authSession?.role === 'admin';
   const { uploads, startPaperUpload, cancelUpload } = useUploads();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -112,12 +114,21 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
   const isUploading = activeJob?.phase === 'uploading' || activeJob?.phase === 'finalizing';
 
   useEffect(() => {
-    if (searchParams.get('upload') === '1' && platformSettings.allowStudentUploads) {
+    const requestedPaperId = searchParams.get('paper');
+    if (requestedPaperId && allPapers.length > 0) {
+      const found = allPapers.find((p) => p.id === requestedPaperId);
+      if (found) {
+        setPreviewPaper(found);
+        setSearchParams({}, { replace: true });
+        return;
+      }
+    }
+    if (searchParams.get('upload') === '1' && isAdmin) {
       openUploadModal();
       setSearchParams({}, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, platformSettings.allowStudentUploads]);
+  }, [searchParams, isAdmin, allPapers]);
 
   useEffect(() => {
     if (!activeJob) return;
@@ -196,7 +207,9 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
       if (solutionFilter !== 'all' && (p.solutionStatus || 'Unsolved') !== solutionFilter) return false;
       if (statusFilter !== 'all' && p.verificationStatus !== statusFilter) return false;
       if (q) {
-        const hay = `${p.title} ${p.board} ${p.year} ${p.description} ${p.tags.join(' ')}`.toLowerCase();
+        const hay = `${p.title} ${p.board} ${p.year} ${p.description} ${p.extractedSnippet || ''} ${
+          p.extractedText || ''
+        } ${p.tags.join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -327,7 +340,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
               {savedOnly ? t('savedPapers') : t('pastPapers')}
             </h2>
             <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">
-              Official model papers, practice sets, and independent archives are clearly labeled. Upload your own Class 9 &amp; 10 past paper PDFs (up to 500 MB) in the background.
+              Admin-verified official model papers, practice sets, and independent Sindh Board archives (2010–Present) with offline PDF caching and extracted text search.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -347,17 +360,32 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
               <Wifi className="h-3.5 w-3.5" />
               <span>{lowBandwidth ? 'Low-Bandwidth: On' : 'Low-Bandwidth PDF'}</span>
             </button>
-            {platformSettings.allowStudentUploads ? (
-              <button
-                type="button"
-                onClick={() => openUploadModal()}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] whitespace-nowrap shrink-0"
-              >
-                <Upload className="h-4 w-4" />
-                <span>Upload Past Paper PDF</span>
-              </button>
+            {isAdmin ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openUploadModal()}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] whitespace-nowrap shrink-0"
+                >
+                  <Upload className="h-4 w-4" />
+                  <span>Upload Past Paper PDF</span>
+                </button>
+                <Link
+                  to="/app/admin?tab=pdf-uploads&type=past-paper"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-700 dark:text-[#28C7F7] hover:bg-sky-500/20 whitespace-nowrap shrink-0"
+                >
+                  <FileUp className="h-3.5 w-3.5" />
+                  <span>Bulk PDF Queue</span>
+                </Link>
+              </>
             ) : (
-              <span className="text-xs text-slate-500 dark:text-[#A8B7CA]">Uploads paused by Admin</span>
+              <Link
+                to="/app/admin?tab=pdf-uploads&type=past-paper"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C7F7] px-3.5 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] whitespace-nowrap shrink-0"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>Admin PDF Upload</span>
+              </Link>
             )}
           </div>
         </div>
@@ -631,6 +659,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                         <span className="text-xs text-slate-400 dark:text-[#A8B7CA] tabular-nums">
                           {paper.sourceLabel}
                           {paper.fileSizeBytes ? ` · ${formatFileSizeMb(paper.fileSizeBytes)}` : ''}
+                          {paper.pageCount ? ` · ${paper.pageCount}p` : ''}
                         </span>
                         <div className="flex flex-wrap items-center gap-2">
                           <button
@@ -650,7 +679,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                             <Eye className="h-3.5 w-3.5" />
                             <span>{t('viewPaper')}</span>
                           </button>
-                          {platformSettings.allowStudentUploads &&
+                          {isAdmin &&
                             !paper.pdfDataUrl &&
                             !paper.url?.startsWith('/api/papers/file/') && (
                               <button
@@ -735,6 +764,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                   <span className="text-xs text-slate-400 dark:text-[#A8B7CA] tabular-nums">
                     {paper.sourceLabel}
                     {paper.fileSizeBytes ? ` · ${formatFileSizeMb(paper.fileSizeBytes)}` : ''}
+                    {paper.pageCount ? ` · ${paper.pageCount}p` : ''}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
                       <button
@@ -749,7 +779,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                             route: '/app/papers',
                           });
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#0D1B2D] whitespace-nowrap"
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#0D1B2D] whitespace-nowrap touch-manipulation"
                       >
                         <Eye className="h-3.5 w-3.5" />
                         <span>{t('viewPaper')}</span>
@@ -762,7 +792,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                             type="button"
                             disabled={cachingUrl === norm}
                             onClick={() => void handleToggleOfflinePdf(paper.url!)}
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
+                            className={`inline-flex min-h-[38px] items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap touch-manipulation ${
                               isCached
                                 ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                                 : 'border-slate-200 dark:border-[#1E3554] text-slate-700 dark:text-[#F8FAFC]'
@@ -773,7 +803,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                           </button>
                         );
                       })()}
-                      {platformSettings.allowStudentUploads && !isDirectPdf && (
+                      {isAdmin && !isDirectPdf && (
                         <button
                           type="button"
                           onClick={() => openUploadModal(paper)}
@@ -785,11 +815,11 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                       )}
                       {downloadHref && (
                         <a
-                          href={getPdfDeliveryUrl(downloadHref, lowBandwidth)}
+                          href={isDirectPdf ? getPdfDownloadUrl(downloadHref) : downloadHref}
                           target="_blank"
                           rel="noopener noreferrer"
                           download={paper.fileName || undefined}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] whitespace-nowrap"
+                          className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] whitespace-nowrap touch-manipulation"
                         >
                           {isDirectPdf ? (
                             <>
@@ -849,6 +879,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                 <p className="text-xs text-slate-500 dark:text-[#A8B7CA] tabular-nums">
                   {previewPaper.board} · {VERIFICATION_LABEL[previewPaper.verificationStatus]}
                   {previewPaper.fileSizeBytes ? ` · ${formatFileSizeMb(previewPaper.fileSizeBytes)}` : ''}
+                  {previewPaper.pageCount ? ` · ${previewPaper.pageCount} pages` : ''}
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -857,18 +888,18 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                   previewPaper.url?.endsWith('.pdf')) && (
                   <>
                     <a
-                      href={previewPaper.pdfDataUrl || previewPaper.url}
+                      href={getPdfDeliveryUrl(previewPaper.pdfDataUrl || previewPaper.url || '', lowBandwidth)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-[#1E3554] dark:text-[#F8FAFC] dark:hover:bg-[#0D1B2D]"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-[#1E3554] dark:text-[#F8FAFC] dark:hover:bg-[#0D1B2D] touch-manipulation"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                       <span>Full Tab</span>
                     </a>
                     <a
-                      href={previewPaper.pdfDataUrl || previewPaper.url}
+                      href={getPdfDownloadUrl(previewPaper.pdfDataUrl || previewPaper.url || '')}
                       download={previewPaper.fileName || undefined}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] touch-manipulation"
                     >
                       <Download className="h-3.5 w-3.5" />
                       <span>{t('downloadPdf')}</span>
@@ -888,10 +919,12 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
               {previewPaper.pdfDataUrl ||
               previewPaper.url?.startsWith('/api/papers/file/') ||
               previewPaper.url?.endsWith('.pdf') ? (
-                <iframe
+                <PdfInlineViewer
+                  url={getPdfDeliveryUrl(previewPaper.pdfDataUrl || previewPaper.url || '', lowBandwidth)}
                   title={previewPaper.title}
-                  src={getPdfDeliveryUrl(previewPaper.pdfDataUrl || previewPaper.url || '', lowBandwidth)}
-                  className="h-[65vh] w-full rounded-xl border border-slate-200 dark:border-[#1E3554] bg-white"
+                  fileName={previewPaper.fileName}
+                  lowBandwidth={lowBandwidth}
+                  heightClass="h-[65vh]"
                 />
               ) : (
                 <div className="space-y-4 py-6">

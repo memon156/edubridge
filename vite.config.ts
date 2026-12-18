@@ -25,6 +25,21 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const pdfjsDist = path.resolve(__dirname, 'node_modules/pdfjs-dist');
+          const outPdfjs = path.resolve(distDir, 'pdfjs');
+          if (fs.existsSync(distDir) && fs.existsSync(pdfjsDist)) {
+            fs.mkdirSync(outPdfjs, {recursive: true});
+            const workerSrc = path.join(pdfjsDist, 'legacy/build/pdf.worker.min.mjs');
+            if (fs.existsSync(workerSrc)) {
+              fs.copyFileSync(workerSrc, path.join(outPdfjs, 'pdf.worker.min.mjs'));
+            }
+            for (const dir of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
+              const from = path.join(pdfjsDist, dir);
+              if (fs.existsSync(from)) {
+                fs.cpSync(from, path.join(outPdfjs, dir), {recursive: true, force: true});
+              }
+            }
+          }
         },
       },
     ],

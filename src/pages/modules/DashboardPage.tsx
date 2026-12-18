@@ -384,8 +384,16 @@ export const DashboardPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => navigate('/app/tests?tab=exam-sim')}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7]"
+          >
+            <ClipboardCheck className="h-4 w-4" />
+            <span>Start Board Exam</span>
+          </button>
+          <button
+            type="button"
             onClick={() => navigate('/app/profile')}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#F8FAFC] dark:hover:bg-[#07111F] transition-colors whitespace-nowrap"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#F8FAFC] dark:hover:bg-[#07111F] transition-colors whitespace-nowrap"
           >
             <GraduationCap className="h-3.5 w-3.5 text-sky-600 dark:text-[#28C7F7]" />
             <span>Class {profile.classLevel}</span>
@@ -393,14 +401,14 @@ export const DashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={loadDemoData}
-            className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#F8FAFC] dark:hover:bg-[#07111F] transition-colors whitespace-nowrap"
+            className="inline-flex min-h-[42px] items-center rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#F8FAFC] dark:hover:bg-[#07111F] transition-colors whitespace-nowrap"
           >
             {t('demoData')}
           </button>
           <button
             type="button"
             onClick={resetDemoData}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-[#1E3554] dark:text-[#A8B7CA] dark:hover:bg-[#0D1B2D] transition-colors whitespace-nowrap"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-[#1E3554] dark:text-[#A8B7CA] dark:hover:bg-[#0D1B2D] transition-colors whitespace-nowrap"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>{t('resetDemo')}</span>
@@ -1070,8 +1078,14 @@ export const DashboardPage: React.FC = () => {
                     </div>
                     <button
                       type="button"
-                      onClick={() => navigate('/app/assistant')}
-                      className="min-h-[34px] shrink-0 rounded-lg bg-[#28C7F7] px-3 py-1 text-[11px] font-bold text-[#07111F] hover:bg-[#38BDF8] transition-colors"
+                      onClick={() =>
+                        navigate(
+                          `/app/assistant?prompt=${encodeURIComponent(
+                            `Explain "${rec.label}" in Class ${profile.classLevel} ${rec.subject} clearly with Sindh Board exam key points and common mistakes.`
+                          )}&subject=${encodeURIComponent(rec.subject)}&classLevel=${profile.classLevel}&mode=concept`
+                        )
+                      }
+                      className="min-h-[36px] shrink-0 rounded-lg bg-[#8B5CF6] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#7C3AED] transition-colors whitespace-nowrap"
                     >
                       Ask AI
                     </button>

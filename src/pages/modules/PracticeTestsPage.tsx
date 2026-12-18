@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Award,
-  BookOpen,
+  Bot,
   CalendarPlus,
   CheckCircle2,
   ChevronLeft,
@@ -11,15 +12,21 @@ import {
   EyeOff,
   Flag,
   Loader2,
+  Maximize2,
+  Minimize2,
   Play,
   Printer,
   RotateCcw,
   Save,
   Sparkles,
+  X,
   XCircle,
 } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { DailyChallengeCard } from '../../components/DailyChallengeCard';
+import { BoardExamHall } from '../../components/exam/BoardExamHall';
+import { calculateBiseGrade, getMathQuickSymbols } from '../../components/exam/examScoring';
 import { RichMessageRenderer } from '../../components/RichMessageRenderer';
 import { ScientificSvgRenderer } from '../../components/ScientificSvgRenderer';
 import { useEdu } from '../../context/EduContext';
@@ -27,12 +34,51 @@ import type {
   ClassLevel,
   DiagramAnnotation,
   MCQQuestion,
-  SolvedQuestion,
   SubjectId,
 } from '../../types/edu';
 
 type HubMode = 'mcq' | 'short' | 'long' | 'exam-sim';
 type McqScope = 'topic' | 'chapter' | 'subject' | 'full-book';
+
+function getSubjectCategoryTag(subject: SubjectId): string {
+  if (subject === 'mathematics') return 'mathematics';
+  if (subject === 'computer-science') return 'computer-science';
+  if (subject === 'english' || subject === 'urdu' || subject === 'sindhi') return 'language';
+  if (subject === 'islamiat' || subject === 'pakistan-studies') return 'humanities';
+  return 'science';
+}
+
+function isRtlSubject(subject: SubjectId): boolean {
+  return subject === 'urdu' || subject === 'sindhi' || subject === 'islamiat';
+}
+
+function spreadAcrossChapters<T extends { chapterId: string }>(items: T[], limit: number): T[] {
+  if (items.length <= limit) return items;
+  const buckets = new Map<string, T[]>();
+  items.forEach((item) => {
+    const key = item.chapterId || 'general';
+    const arr = buckets.get(key) || [];
+    arr.push(item);
+    buckets.set(key, arr);
+  });
+  const keys = Array.from(buckets.keys());
+  const out: T[] = [];
+  let round = 0;
+  while (out.length < limit) {
+    let addedInPass = false;
+    for (const k of keys) {
+      const bucket = buckets.get(k);
+      if (bucket && round < bucket.length) {
+        out.push(bucket[round]);
+        addedInPass = true;
+        if (out.length >= limit) break;
+      }
+    }
+    if (!addedInPass) break;
+    round++;
+  }
+  return out;
+}
 
 export const PracticeTestsPage: React.FC = () => {
   const {
@@ -45,16 +91,30 @@ export const PracticeTestsPage: React.FC = () => {
     allSolvedQa,
     recordQuizAttempt,
     recordShortLongAttempt,
-    recordExamSimAttempt,
     addTask,
     quizHistory,
     shortLongAttempts,
-    examSimAttempts,
     pushNotification,
     profile,
   } = useEdu();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
-  const [hubMode, setHubMode] = useState<HubMode>('mcq');
+  const [hubMode, setHubMode] = useState<HubMode>(() => {
+    const tabParam = searchParams.get('tab') || searchParams.get('mode');
+    if (tabParam === 'short' || tabParam === 'long' || tabParam === 'mcq') return tabParam;
+    if (tabParam === 'exam-sim' || tabParam === 'exam' || tabParam === 'board-exam') return 'exam-sim';
+    return 'exam-sim';
+  });
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab') || searchParams.get('mode');
+    if (tabParam === 'exam-sim' || tabParam === 'exam' || tabParam === 'board-exam') {
+      setHubMode('exam-sim');
+    } else if (tabParam === 'short' || tabParam === 'long' || tabParam === 'mcq') {
+      setHubMode(tabParam);
+    }
+  }, [searchParams]);
 
   // MCQ & Filter State
   const [mcqScope, setMcqScope] = useState<McqScope>('subject');
@@ -63,6 +123,7 @@ export const PracticeTestsPage: React.FC = () => {
   const [chapterFilter, setChapterFilter] = useState<string>('all');
   const [topicFilter, setTopicFilter] = useState<string>('all');
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | 'easy' | 'medium' | 'hard'>('all');
+  const [languageSkillFilter, setLanguageSkillFilter] = useState<string>('all');
   const [questionCount, setQuestionCount] = useState<5 | 10 | 20 | 40>(10);
   const [timedMode, setTimedMode] = useState(true);
   const [instantFeedback, setInstantFeedback] = useState(true);
@@ -77,6 +138,8 @@ export const PracticeTestsPage: React.FC = () => {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [plannerSent, setPlannerSent] = useState(false);
   const [diagramAnn, setDiagramAnn] = useState<DiagramAnnotation | null>(null);
+  const [mcqFullscreen, setMcqFullscreen] = useState(false);
+  const [mcqSubmitModalOpen, setMcqSubmitModalOpen] = useState(false);
 
   const [aiQuestions, setAiQuestions] = useState<MCQQuestion[]>([]);
   const [aiGenerating, setAiGenerating] = useState(false);
@@ -86,29 +149,18 @@ export const PracticeTestsPage: React.FC = () => {
   const [writtenSelectedId, setWrittenSelectedId] = useState<string>('');
   const [writtenAnswer, setWrittenAnswer] = useState<string>('');
   const [showModelAnswer, setShowModelAnswer] = useState(false);
-  const [writtenSelfScore, setWrittenSelfScore] = useState<number>(80);
+  const [writtenSelfScore, setWrittenSelfScore] = useState<number | null>(null);
   const [writtenAiFeedback, setWrittenAiFeedback] = useState<string>('');
+  const [writtenAiSuggestedMarks, setWrittenAiSuggestedMarks] = useState<{ est: number; max: number } | null>(null);
   const [writtenChecking, setWrittenChecking] = useState(false);
   const [writtenSavedToast, setWrittenSavedToast] = useState('');
+  const writtenInputRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // Board Exam Simulation State
-  const [simClass, setSimClass] = useState<ClassLevel>(profile.classLevel || '10');
-  const [simSubject, setSimSubject] = useState<SubjectId>('biology');
-  const [simDurationMins, setSimDurationMins] = useState<15 | 30 | 60>(30);
   const [simActive, setSimActive] = useState(false);
-  const [simSubmitted, setSimSubmitted] = useState(false);
-  const [simSecondsLeft, setSimSecondsLeft] = useState(0);
-  const [simElapsedSeconds, setSimElapsedSeconds] = useState(0);
-  const [simMcqs, setSimMcqs] = useState<MCQQuestion[]>([]);
-  const [simShortQs, setSimShortQs] = useState<SolvedQuestion[]>([]);
-  const [simLongQs, setSimLongQs] = useState<SolvedQuestion[]>([]);
-  const [simMcqAnswers, setSimMcqAnswers] = useState<Record<string, number>>({});
-  const [simFlagged, setSimFlagged] = useState<Record<string, boolean>>({});
-  const [simWrittenAnswers, setSimWrittenAnswers] = useState<Record<string, string>>({});
-  const [simWrittenSelfPct, setSimWrittenSelfPct] = useState<Record<string, number>>({});
-  const [simPlannerSent, setSimPlannerSent] = useState(false);
 
   const combinedBank = useMemo(() => [...aiQuestions, ...allMcqs], [aiQuestions, allMcqs]);
+  const isLanguageFilterSubject =
+    subjectFilter === 'english' || subjectFilter === 'urdu' || subjectFilter === 'sindhi';
 
   const availableSubjects = useMemo(() => {
     if (classFilter === 'all') return allSubjects;
@@ -137,17 +189,30 @@ export const PracticeTestsPage: React.FC = () => {
   const matchingPool = useMemo(() => {
     return combinedBank.filter((q) => {
       if (classFilter !== 'all' && q.classLevel !== classFilter) return false;
-      if (mcqScope !== 'full-book' && subjectFilter !== 'all' && q.subject !== subjectFilter) return false;
-      if (mcqScope === 'full-book' && subjectFilter !== 'all' && q.subject !== subjectFilter) return false;
+      if (subjectFilter !== 'all' && q.subject !== subjectFilter) return false;
       if ((mcqScope === 'chapter' || mcqScope === 'topic') && chapterFilter !== 'all' && q.chapterId !== chapterFilter) {
         return false;
       }
       if (mcqScope === 'topic' && topicFilter !== 'all' && q.topic !== topicFilter) return false;
       if (difficultyFilter !== 'all' && q.difficulty !== difficultyFilter) return false;
+      if (isLanguageFilterSubject && languageSkillFilter !== 'all' && q.questionSubType !== languageSkillFilter) {
+        return false;
+      }
       if (boardImportantOnly && !q.isBoardImportant) return false;
       return true;
     });
-  }, [combinedBank, classFilter, mcqScope, subjectFilter, chapterFilter, topicFilter, difficultyFilter, boardImportantOnly]);
+  }, [
+    combinedBank,
+    classFilter,
+    mcqScope,
+    subjectFilter,
+    chapterFilter,
+    topicFilter,
+    difficultyFilter,
+    isLanguageFilterSubject,
+    languageSkillFilter,
+    boardImportantOnly,
+  ]);
 
   const matchingWrittenPool = useMemo(() => {
     const targetType = hubMode === 'long' ? 'long' : 'short';
@@ -156,28 +221,30 @@ export const PracticeTestsPage: React.FC = () => {
       if (classFilter !== 'all' && item.classLevel !== classFilter) return false;
       if (subjectFilter !== 'all' && item.subject !== subjectFilter) return false;
       if (chapterFilter !== 'all' && item.chapterId !== chapterFilter) return false;
+      if (languageSkillFilter !== 'all' && item.questionSubType !== languageSkillFilter) return false;
       if (boardImportantOnly && !item.isBoardImportant) return false;
       return true;
     });
-  }, [allSolvedQa, hubMode, classFilter, subjectFilter, chapterFilter, boardImportantOnly]);
+  }, [allSolvedQa, hubMode, classFilter, subjectFilter, chapterFilter, languageSkillFilter, boardImportantOnly]);
 
   const activeWrittenQuestion = useMemo(() => {
     if (matchingWrittenPool.length === 0) return null;
     return matchingWrittenPool.find((q) => q.id === writtenSelectedId) || matchingWrittenPool[0];
   }, [matchingWrittenPool, writtenSelectedId]);
 
-  const simAvailableSubjects = useMemo(
-    () => allSubjects.filter((s) => s.classLevels.includes(simClass)),
-    [allSubjects, simClass]
-  );
-
-  useEffect(() => {
-    if (!simAvailableSubjects.some((s) => s.id === simSubject) && simAvailableSubjects.length > 0) {
-      setSimSubject(simAvailableSubjects[0].id);
-    }
-  }, [simAvailableSubjects, simSubject]);
-
   const isQuizActive = activeQuestions.length > 0;
+
+  // Warn before accidental navigation/reload during active unsubmitted MCQ test
+  useEffect(() => {
+    const hasUnsavedActiveExam = isQuizActive && !submitted;
+    if (!hasUnsavedActiveExam) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isQuizActive, submitted]);
 
   // Standard MCQ Timer
   useEffect(() => {
@@ -202,41 +269,52 @@ export const PracticeTestsPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secondsLeft]);
 
-  // Board Simulation Timer
-  useEffect(() => {
-    if (!simActive || simSubmitted) return;
-    const timer = window.setInterval(() => {
-      setSimElapsedSeconds((s) => s + 1);
-      setSimSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [simActive, simSubmitted]);
+  const toggleExamFullscreen = useCallback((_target: 'mcq') => {
+    setMcqFullscreen((prev) => {
+      const next = !prev;
+      try {
+        if (next && document.documentElement.requestFullscreen) {
+          void document.documentElement.requestFullscreen().catch(() => {});
+        } else if (!next && document.fullscreenElement && document.exitFullscreen) {
+          void document.exitFullscreen().catch(() => {});
+        }
+      } catch {
+        // CSS fullscreen overlay handles restricted iframes gracefully
+      }
+      return next;
+    });
+  }, []);
 
-  useEffect(() => {
-    if (simActive && !simSubmitted && simSecondsLeft === 0 && simElapsedSeconds > 0) {
-      finalizeExamSimulation();
+  function exitNativeFullscreenQuietly() {
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        void document.exitFullscreen().catch(() => {});
+      }
+    } catch {
+      // ignore
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [simSecondsLeft]);
+  }
 
   function startTest(customPool?: MCQQuestion[]) {
     const source = customPool ?? matchingPool;
     if (source.length === 0) return;
     const targetCount = mcqScope === 'full-book' ? Math.min(40, source.length) : Math.min(questionCount, source.length);
-    const shuffled = [...source].sort(() => Math.random() - 0.5).slice(0, targetCount);
-    setActiveQuestions(shuffled);
+    const chosen = spreadAcrossChapters([...source].sort(() => Math.random() - 0.5), targetCount);
+    setActiveQuestions(chosen);
     setCurrentIndex(0);
     setAnswers({});
     setFlaggedIds({});
     setSubmitted(false);
+    setMcqSubmitModalOpen(false);
     setPlannerSent(false);
     setElapsedSeconds(0);
-    setSecondsLeft(shuffled.length * 45);
+    setSecondsLeft(chosen.length * 45);
   }
 
   function finalizeTest() {
     if (submitted) return;
     setSubmitted(true);
+    setMcqSubmitModalOpen(false);
     let correct = 0;
     const missedIds: string[] = [];
     const weakTopicsSet = new Set<string>();
@@ -293,6 +371,16 @@ export const PracticeTestsPage: React.FC = () => {
     });
   }
 
+  function askTutorAbout(promptText: string, subj: SubjectId | 'all', cls: ClassLevel | 'all') {
+    const params = new URLSearchParams();
+    params.set('prompt', promptText);
+    if (subj !== 'all') params.set('subject', subj);
+    if (cls !== 'all') params.set('classLevel', cls);
+    exitNativeFullscreenQuietly();
+    setMcqFullscreen(false);
+    navigate(`/app/assistant?${params.toString()}`);
+  }
+
   async function generateAiMcqs() {
     setAiGenerating(true);
     setAiError('');
@@ -307,24 +395,27 @@ export const PracticeTestsPage: React.FC = () => {
           classLevel: targetClass,
           subject: targetSubject,
           chapterTitle: chapObj?.title || 'Core Sindh Board Syllabus',
-          count: 5,
+          count: Math.min(10, questionCount),
+          difficulty: difficultyFilter === 'all' ? undefined : difficultyFilter,
+          languageFocus: isLanguageFilterSubject && languageSkillFilter !== 'all' ? languageSkillFilter : undefined,
+          language,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setAiError(data.error || 'AI generation unavailable.');
+        setAiError(data.error || 'AI question generator is unavailable right now.');
         setAiGenerating(false);
         return;
       }
       const generated: MCQQuestion[] = (data.questions || []).map(
-        (item: { question: string; options: string[]; correctIndex: number; explanation: string; topic?: string }, idx: number) => ({
+        (item: { question: string; options: string[]; correctIndex: number; explanation: string; topic?: string; difficulty?: string }, idx: number) => ({
           id: `ai-mcq-${Date.now()}-${idx}`,
           classLevel: targetClass,
           subject: targetSubject,
           chapterId: chapObj?.id || `${targetSubject}-${targetClass}-custom`,
           chapterTitle: chapObj?.title || 'AI Custom Practice',
           topic: item.topic || 'AI Generated Practice',
-          difficulty: 'medium',
+          difficulty: item.difficulty === 'easy' || item.difficulty === 'hard' ? item.difficulty : 'medium',
           question: item.question,
           options: [
             item.options?.[0] || 'Option A',
@@ -348,6 +439,7 @@ export const PracticeTestsPage: React.FC = () => {
     if (!activeWrittenQuestion || writtenAnswer.trim().length < 5) return;
     setWrittenChecking(true);
     setWrittenAiFeedback('');
+    setWrittenAiSuggestedMarks(null);
     try {
       const res = await fetch('/api/ai/evaluate-written', {
         method: 'POST',
@@ -359,17 +451,25 @@ export const PracticeTestsPage: React.FC = () => {
           marks: activeWrittenQuestion.marks,
           classLevel: activeWrittenQuestion.classLevel,
           subject: activeWrittenQuestion.subject,
+          subjectCategory: getSubjectCategoryTag(activeWrittenQuestion.subject),
+          questionSubType: activeWrittenQuestion.questionSubType || activeWrittenQuestion.type,
+          rubricCriteria: activeWrittenQuestion.rubricCriteria || activeWrittenQuestion.keyPoints || [],
           language,
+          structured: true,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setWrittenAiFeedback(data.error || 'Unable to check with AI right now. Use the Model Answer rubric below.');
+        setWrittenAiFeedback(data.error || 'Unable to check with AI right now. Compare against the Model Answer rubric below and choose a Self-Check score.');
       } else {
         setWrittenAiFeedback(data.feedback || '');
+        if (typeof data.estimatedMarks === 'number' && typeof data.maxMarks === 'number' && data.maxMarks > 0) {
+          setWrittenAiSuggestedMarks({ est: data.estimatedMarks, max: data.maxMarks });
+          setWrittenSelfScore(Math.round((data.estimatedMarks / data.maxMarks) * 100));
+        }
       }
     } catch {
-      setWrittenAiFeedback('Network issue while calling AI evaluator. Use the Model Answer rubric below.');
+      setWrittenAiFeedback('Network issue while calling AI evaluator. Compare against the Model Answer rubric below.');
     }
     setWrittenChecking(false);
   }
@@ -386,124 +486,10 @@ export const PracticeTestsPage: React.FC = () => {
       studentAnswer: writtenAnswer.trim(),
       marks: activeWrittenQuestion.marks,
       aiFeedback: writtenAiFeedback || undefined,
-      selfScorePct: writtenSelfScore,
+      selfScorePct: writtenSelfScore ?? undefined,
     });
-    setWrittenSavedToast('Written test attempt saved to your progress log.');
+    setWrittenSavedToast('Written practice attempt saved to your progress log.');
     setTimeout(() => setWrittenSavedToast(''), 2500);
-  }
-
-  function launchExamSimulation() {
-    const subjMcqs = allMcqs.filter((q) => q.classLevel === simClass && q.subject === simSubject);
-    const fallbackClassMcqs =
-      subjMcqs.length > 0 ? subjMcqs : allMcqs.filter((q) => q.subject === simSubject);
-    const chosenMcqs = [...fallbackClassMcqs].sort(() => Math.random() - 0.5).slice(0, 12);
-
-    const subjShorts = allSolvedQa.filter(
-      (q) => q.type === 'short' && q.subject === simSubject && (q.classLevel === simClass || true)
-    );
-    const chosenShorts = [...subjShorts].sort((a, b) => (a.classLevel === simClass ? -1 : b.classLevel === simClass ? 1 : 0)).slice(0, 4);
-
-    const subjLongs = allSolvedQa.filter(
-      (q) => q.type === 'long' && q.subject === simSubject && (q.classLevel === simClass || true)
-    );
-    const chosenLongs = [...subjLongs].sort((a, b) => (a.classLevel === simClass ? -1 : b.classLevel === simClass ? 1 : 0)).slice(0, 2);
-
-    if (chosenMcqs.length === 0 && chosenShorts.length === 0 && chosenLongs.length === 0) return;
-
-    setSimMcqs(chosenMcqs);
-    setSimShortQs(chosenShorts);
-    setSimLongQs(chosenLongs);
-    setSimMcqAnswers({});
-    setSimFlagged({});
-    setSimWrittenAnswers({});
-    const initialPcts: Record<string, number> = {};
-    [...chosenShorts, ...chosenLongs].forEach((q) => {
-      initialPcts[q.id] = 75;
-    });
-    setSimWrittenSelfPct(initialPcts);
-    setSimSubmitted(false);
-    setSimPlannerSent(false);
-    setSimElapsedSeconds(0);
-    setSimSecondsLeft(simDurationMins * 60);
-    setSimActive(true);
-  }
-
-  function finalizeExamSimulation() {
-    if (simSubmitted) return;
-    setSimSubmitted(true);
-
-    const mcqCorrect = simMcqs.filter((q) => simMcqAnswers[q.id] === q.correctIndex).length;
-    const mcqMarks = mcqCorrect;
-
-    let writtenTotal = 0;
-    let writtenObtained = 0;
-    const weakChaptersSet = new Set<string>();
-
-    simMcqs.forEach((q) => {
-      if (simMcqAnswers[q.id] !== q.correctIndex && q.chapterTitle) {
-        weakChaptersSet.add(q.chapterTitle);
-      }
-    });
-
-    [...simShortQs, ...simLongQs].forEach((q) => {
-      writtenTotal += q.marks;
-      const answerProvided = (simWrittenAnswers[q.id] || '').trim().length > 0;
-      const pct = answerProvided ? (simWrittenSelfPct[q.id] ?? 75) : 0;
-      const earned = Math.round((q.marks * pct) / 100);
-      writtenObtained += earned;
-      if (pct < 60 && q.chapterTitle) {
-        weakChaptersSet.add(q.chapterTitle);
-      }
-    });
-
-    const totalMarks = Math.max(1, simMcqs.length + writtenTotal);
-    const obtainedMarks = mcqMarks + writtenObtained;
-    const percentage = Math.round((obtainedMarks / totalMarks) * 100);
-
-    recordExamSimAttempt({
-      classLevel: simClass,
-      subject: simSubject,
-      board: profile.board,
-      totalMarks,
-      obtainedMarks,
-      percentage,
-      durationSeconds: Math.max(1, simElapsedSeconds),
-      mcqCount: simMcqs.length,
-      shortCount: simShortQs.length,
-      longCount: simLongQs.length,
-      weakChapters: Array.from(weakChaptersSet),
-    });
-  }
-
-  function sendSimWeakToPlanner() {
-    const weakChaps = new Set<string>();
-    simMcqs.forEach((q) => {
-      if (simMcqAnswers[q.id] !== q.correctIndex && q.chapterTitle) weakChaps.add(q.chapterTitle);
-    });
-    [...simShortQs, ...simLongQs].forEach((q) => {
-      const answered = (simWrittenAnswers[q.id] || '').trim().length > 0;
-      if ((!answered || (simWrittenSelfPct[q.id] ?? 0) < 60) && q.chapterTitle) {
-        weakChaps.add(q.chapterTitle);
-      }
-    });
-    const due = new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10);
-    weakChaps.forEach((chap) => {
-      addTask({
-        title: `Board Exam Revision: ${chap}`,
-        subject: simSubject,
-        dueDate: due,
-        completed: false,
-        priority: 'high',
-        source: 'quiz-mistake',
-        notes: `Identified from Class ${simClass} ${simSubject} Board Exam Simulation.`,
-      });
-    });
-    setSimPlannerSent(true);
-    pushNotification({
-      title: 'Exam Simulation Weak Chapters Scheduled',
-      message: `${weakChaps.size} chapter(s) added to your Study Planner.`,
-      category: 'planner',
-    });
   }
 
   const topicAccuracyData = useMemo(() => {
@@ -532,28 +518,29 @@ export const PracticeTestsPage: React.FC = () => {
   const scoreCount = activeQuestions.filter((q) => answers[q.id] === q.correctIndex).length;
   const scorePct = activeQuestions.length > 0 ? Math.round((scoreCount / activeQuestions.length) * 100) : 0;
 
-  const simSummary = useMemo(() => {
-    const mcqCorrect = simMcqs.filter((q) => simMcqAnswers[q.id] === q.correctIndex).length;
-    let writtenTotal = 0;
-    let writtenObtained = 0;
-    [...simShortQs, ...simLongQs].forEach((q) => {
-      writtenTotal += q.marks;
-      const answered = (simWrittenAnswers[q.id] || '').trim().length > 0;
-      const pct = answered ? (simWrittenSelfPct[q.id] ?? 75) : 0;
-      writtenObtained += Math.round((q.marks * pct) / 100);
+  const mcqUnansweredCount = activeQuestions.filter((q) => answers[q.id] === undefined).length;
+  const mcqFlaggedCount = activeQuestions.filter((q) => Boolean(flaggedIds[q.id])).length;
+
+  const writtenQuickSymbols = useMemo(
+    () => getMathQuickSymbols(activeWrittenQuestion?.subject || 'mathematics'),
+    [activeWrittenQuestion?.subject]
+  );
+
+  function insertSymbolIntoWrittenPractice(sym: string) {
+    const el = writtenInputRef.current;
+    if (!el) {
+      setWrittenAnswer((prev) => prev + sym);
+      return;
+    }
+    const start = el.selectionStart ?? writtenAnswer.length;
+    const end = el.selectionEnd ?? writtenAnswer.length;
+    const next = writtenAnswer.slice(0, start) + sym + writtenAnswer.slice(end);
+    setWrittenAnswer(next);
+    window.requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + sym.length, start + sym.length);
     });
-    const totalMarks = Math.max(1, simMcqs.length + writtenTotal);
-    const obtainedMarks = mcqCorrect + writtenObtained;
-    return {
-      mcqCorrect,
-      mcqTotal: simMcqs.length,
-      writtenObtained,
-      writtenTotal,
-      obtainedMarks,
-      totalMarks,
-      pct: Math.round((obtainedMarks / totalMarks) * 100),
-    };
-  }, [simMcqs, simShortQs, simLongQs, simMcqAnswers, simWrittenAnswers, simWrittenSelfPct]);
+  }
 
   return (
     <div className="space-y-6">
@@ -563,10 +550,10 @@ export const PracticeTestsPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
+                { id: 'exam-sim', label: 'Board Examination Practice' },
                 { id: 'mcq', label: 'MCQ Practice Tests' },
                 { id: 'short', label: 'Short Question Tests (Sec B)' },
                 { id: 'long', label: 'Long Question Practice (Sec C)' },
-                { id: 'exam-sim', label: 'Board Exam Simulation' },
               ] as const
             ).map((tab) => (
               <button
@@ -576,9 +563,10 @@ export const PracticeTestsPage: React.FC = () => {
                   setHubMode(tab.id);
                   setWrittenAnswer('');
                   setWrittenAiFeedback('');
+                  setWrittenSelfScore(null);
                   setShowModelAnswer(false);
                 }}
-                className={`rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+                className={`rounded-xl px-4 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
                   hubMode === tab.id
                     ? 'bg-[#28C7F7] text-[#07111F]'
                     : 'text-slate-600 hover:bg-slate-100 dark:text-[#A8B7CA] dark:hover:bg-[#0D1B2D]'
@@ -668,6 +656,7 @@ export const PracticeTestsPage: React.FC = () => {
                         setSubjectFilter(e.target.value as 'all' | SubjectId);
                         setChapterFilter('all');
                         setTopicFilter('all');
+                        setLanguageSkillFilter('all');
                       }}
                       className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
                     >
@@ -701,20 +690,37 @@ export const PracticeTestsPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium mb-1">Topic</label>
-                    <select
-                      value={topicFilter}
-                      disabled={mcqScope !== 'topic'}
-                      onChange={(e) => setTopicFilter(e.target.value)}
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D] disabled:opacity-50"
-                    >
-                      <option value="all">All Topics</option>
-                      {availableTopics.map((tp) => (
-                        <option key={tp} value={tp}>
-                          {tp}
-                        </option>
-                      ))}
-                    </select>
+                    <label className="block text-xs font-medium mb-1">
+                      {isLanguageFilterSubject ? 'Language Focus' : 'Topic'}
+                    </label>
+                    {isLanguageFilterSubject ? (
+                      <select
+                        value={languageSkillFilter}
+                        onChange={(e) => setLanguageSkillFilter(e.target.value)}
+                        className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                      >
+                        <option value="all">All Language Skills</option>
+                        <option value="comprehension">Unseen Comprehension</option>
+                        <option value="grammar">Grammar &amp; Usage</option>
+                        <option value="translation">Translation (En ↔ Ur / Sd)</option>
+                        <option value="idiom">Idioms &amp; Proverbs</option>
+                        <option value="vocabulary">Vocabulary &amp; Spelling</option>
+                      </select>
+                    ) : (
+                      <select
+                        value={topicFilter}
+                        disabled={mcqScope !== 'topic'}
+                        onChange={(e) => setTopicFilter(e.target.value)}
+                        className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D] disabled:opacity-50"
+                      >
+                        <option value="all">All Topics</option>
+                        {availableTopics.map((tp) => (
+                          <option key={tp} value={tp}>
+                            {tp}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
 
                   <div>
@@ -787,16 +793,16 @@ export const PracticeTestsPage: React.FC = () => {
                       type="button"
                       disabled={aiGenerating}
                       onClick={generateAiMcqs}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-500/40 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-purple-500/40 bg-purple-50 px-4 py-2 text-xs font-semibold text-purple-700 hover:bg-purple-100 dark:bg-purple-950/40 dark:text-purple-300 disabled:opacity-50 whitespace-nowrap"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
-                      <span>{aiGenerating ? 'Generating...' : 'AI Custom 5-MCQ Quiz'}</span>
+                      <span>{aiGenerating ? 'Generating...' : 'AI Custom MCQ Quiz'}</span>
                     </button>
                     <button
                       type="button"
                       disabled={matchingPool.length === 0}
                       onClick={() => startTest()}
-                      className="inline-flex items-center gap-2 rounded-lg bg-[#28C7F7] px-5 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] disabled:opacity-50"
+                      className="inline-flex items-center gap-2 rounded-lg bg-[#28C7F7] px-5 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] disabled:opacity-50 whitespace-nowrap"
                     >
                       <Play className="h-3.5 w-3.5" />
                       <span>{t('startQuiz')}</span>
@@ -830,7 +836,7 @@ export const PracticeTestsPage: React.FC = () => {
                       <tbody className="divide-y divide-slate-100 dark:divide-[#1E3554]">
                         {quizHistory.map((h) => (
                           <tr key={h.id}>
-                            <td className="py-2.5 pe-4 font-mono">{h.date.slice(0, 10)}</td>
+                            <td className="py-2.5 pe-4 font-mono tabular-nums">{h.date.slice(0, 10)}</td>
                             <td className="py-2.5 pe-4 font-medium">
                               {h.subject.toUpperCase()} · Class {h.classLevel}
                               {h.mode ? ` · ${h.mode}` : ''}
@@ -851,9 +857,15 @@ export const PracticeTestsPage: React.FC = () => {
               </div>
             </>
           ) : (
-            <div className="space-y-6">
+            <div
+              className={
+                mcqFullscreen
+                  ? 'fixed inset-0 z-50 overflow-y-auto bg-[#F4F7FB] dark:bg-[#07111F] p-4 sm:p-6 space-y-6'
+                  : 'space-y-6'
+              }
+            >
               {/* Active Test Header */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#1E3554] dark:bg-[#12243A] flex flex-wrap items-center justify-between gap-4 no-print">
+              <div className="sticky top-0 z-20 rounded-2xl border border-slate-200 bg-white/95 backdrop-blur p-4 dark:border-[#1E3554] dark:bg-[#12243A]/95 flex flex-wrap items-center justify-between gap-4 no-print">
                 <div className="flex items-center gap-3">
                   <span className="font-mono text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">
                     Question {currentIndex + 1} / {activeQuestions.length}
@@ -866,7 +878,17 @@ export const PracticeTestsPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleExamFullscreen('mcq')}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[#1E3554] px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:text-[#A8B7CA]"
+                    title={mcqFullscreen ? 'Exit Fullscreen' : 'Fullscreen Exam Hall'}
+                  >
+                    {mcqFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                    <span className="hidden sm:inline">{mcqFullscreen ? 'Exit Full' : 'Fullscreen'}</span>
+                  </button>
+
                   {!submitted ? (
                     <>
                       <button
@@ -888,7 +910,7 @@ export const PracticeTestsPage: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={finalizeTest}
+                        onClick={() => setMcqSubmitModalOpen(true)}
                         className="rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
                       >
                         {t('submitTest')}
@@ -906,7 +928,11 @@ export const PracticeTestsPage: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setActiveQuestions([])}
+                        onClick={() => {
+                          setMcqFullscreen(false);
+                          exitNativeFullscreenQuietly();
+                          setActiveQuestions([]);
+                        }}
                         className="rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
                       >
                         New Setup
@@ -924,7 +950,7 @@ export const PracticeTestsPage: React.FC = () => {
                       <div>
                         <p className="text-xs font-medium text-slate-500">Test Performance Summary</p>
                         <h3 className="font-display text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-                          Score: {scoreCount} / {activeQuestions.length} ({scorePct}%)
+                          Score: {scoreCount} / {activeQuestions.length} ({scorePct}%) · Grade {calculateBiseGrade(scorePct).grade}
                         </h3>
                       </div>
                       <Award className={`h-10 w-10 ${scorePct >= 75 ? 'text-emerald-500' : 'text-amber-500'}`} />
@@ -953,17 +979,40 @@ export const PracticeTestsPage: React.FC = () => {
                       </div>
                     )}
 
-                    {scoreCount < activeQuestions.length && (
-                      <button
-                        type="button"
-                        disabled={plannerSent}
-                        onClick={sendMissedToPlanner}
-                        className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-60 no-print"
-                      >
-                        <CalendarPlus className="h-4 w-4" />
-                        <span>{plannerSent ? 'Missed Topics Sent to Planner' : t('sendMissedToPlanner')}</span>
-                      </button>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2 no-print">
+                      {scoreCount < activeQuestions.length && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={plannerSent}
+                            onClick={sendMissedToPlanner}
+                            className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-60"
+                          >
+                            <CalendarPlus className="h-4 w-4" />
+                            <span>{plannerSent ? 'Missed Topics Sent to Planner' : t('sendMissedToPlanner')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const missed = activeQuestions
+                                .filter((q) => answers[q.id] !== q.correctIndex)
+                                .slice(0, 3)
+                                .map((q) => `${q.topic}: "${q.question}"`)
+                                .join('; ');
+                              askTutorAbout(
+                                `Explain why the correct answers are right for these missed Sindh Board MCQs: ${missed}`,
+                                subjectFilter,
+                                classFilter
+                              );
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-purple-500/40 bg-purple-500/10 px-4 py-2 text-xs font-semibold text-purple-700 dark:text-purple-300"
+                          >
+                            <Bot className="h-4 w-4" />
+                            <span>Ask AI Tutor Why Missed</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
 
                   <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A]">
@@ -985,13 +1034,23 @@ export const PracticeTestsPage: React.FC = () => {
 
               {/* Question Navigator + Current Question Card */}
               <div className="grid gap-6 lg:grid-cols-12">
-                <div className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-5">
+                <div
+                  dir={isRtlSubject(currentQuestion.subject) ? 'rtl' : 'ltr'}
+                  className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-5"
+                >
                   <div className="flex items-center justify-between text-xs text-slate-500 dark:text-[#A8B7CA]">
                     <span>
                       {currentQuestion.chapterTitle} · {currentQuestion.topic}
                     </span>
                     <span className="capitalize">{currentQuestion.difficulty}</span>
                   </div>
+
+                  {currentQuestion.passageText && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-700 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-slate-200">
+                      <p className="font-bold text-sky-700 dark:text-[#28C7F7] mb-1">Comprehension Passage</p>
+                      <p dir="auto" className="whitespace-pre-line">{currentQuestion.passageText}</p>
+                    </div>
+                  )}
 
                   {currentQuestionDiagram && (
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-2 dark:border-[#1E3554] dark:bg-[#0D1B2D]">
@@ -1008,7 +1067,7 @@ export const PracticeTestsPage: React.FC = () => {
                     </div>
                   )}
 
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white leading-snug">
+                  <h3 dir="auto" className="font-display text-lg font-bold text-slate-900 dark:text-white leading-snug">
                     {currentQuestion.question}
                   </h3>
 
@@ -1039,7 +1098,7 @@ export const PracticeTestsPage: React.FC = () => {
                           onClick={() => setAnswers((prev) => ({ ...prev, [currentQuestion.id]: idx }))}
                           className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-start text-sm font-medium transition-colors ${style}`}
                         >
-                          <span>
+                          <span dir="auto">
                             <strong className="font-mono me-2">{String.fromCharCode(65 + idx)}.</strong>
                             {opt}
                           </span>
@@ -1051,9 +1110,23 @@ export const PracticeTestsPage: React.FC = () => {
                   </div>
 
                   {(submitted || (instantFeedback && answers[currentQuestion.id] !== undefined)) && (
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed dark:border-[#1E3554] dark:bg-[#0D1B2D]">
-                      <p className="font-bold text-slate-900 dark:text-white mb-1">Explanation</p>
-                      <p className="text-slate-600 dark:text-slate-300">{currentQuestion.explanation}</p>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed dark:border-[#1E3554] dark:bg-[#0D1B2D] space-y-2">
+                      <p className="font-bold text-slate-900 dark:text-white">Explanation</p>
+                      <p dir="auto" className="text-slate-600 dark:text-slate-300">{currentQuestion.explanation}</p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          askTutorAbout(
+                            `Explain this Class ${currentQuestion.classLevel} ${currentQuestion.subject} MCQ clearly, why option ${String.fromCharCode(65 + currentQuestion.correctIndex)} ("${currentQuestion.options[currentQuestion.correctIndex]}") is correct, and why the other options are wrong: "${currentQuestion.question}"`,
+                            currentQuestion.subject,
+                            currentQuestion.classLevel
+                          )
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-purple-600 dark:text-purple-400 hover:underline no-print"
+                      >
+                        <Bot className="h-3.5 w-3.5" />
+                        <span>Ask AI Tutor to Explain Why</span>
+                      </button>
                     </div>
                   )}
 
@@ -1133,15 +1206,15 @@ export const PracticeTestsPage: React.FC = () => {
                     : 'Long Question Written Practice (Section C)'}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">
-                  Write your complete answer, request optional Gemini AI Sindh Board rubric feedback, and compare against official marking points.
+                  Write your complete Sindh Board answer, request AI rubric evaluation, and compare with official marking points.
                 </p>
               </div>
-              <span className="font-mono text-xs font-semibold text-sky-600 dark:text-[#28C7F7]">
+              <span className="font-mono text-xs font-semibold text-sky-600 dark:text-[#28C7F7] tabular-nums">
                 {matchingWrittenPool.length} questions available
               </span>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <select
                 value={classFilter}
                 onChange={(e) => {
@@ -1160,6 +1233,7 @@ export const PracticeTestsPage: React.FC = () => {
                 onChange={(e) => {
                   setSubjectFilter(e.target.value as 'all' | SubjectId);
                   setChapterFilter('all');
+                  setLanguageSkillFilter('all');
                 }}
                 className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
               >
@@ -1183,6 +1257,25 @@ export const PracticeTestsPage: React.FC = () => {
                   </option>
                 ))}
               </select>
+
+              <select
+                value={languageSkillFilter}
+                onChange={(e) => setLanguageSkillFilter(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="all">All Question Formats</option>
+                <option value="numerical">Numericals</option>
+                <option value="derivation">Derivations &amp; Proofs</option>
+                <option value="theorem">Geometry Theorems</option>
+                <option value="code">C Programming &amp; Dry Runs</option>
+                <option value="comprehension">Unseen Comprehension / Précis</option>
+                <option value="translation">Translation (En ↔ Ur / Sd)</option>
+                <option value="grammar">Grammar &amp; Do-as-Directed</option>
+                <option value="essay">Essay / Composition</option>
+                <option value="letter">Formal Letter / Application</option>
+                <option value="tashreeh">Tashreeh (Poetry &amp; Prose)</option>
+                <option value="khulasa">Chapter Summary / Khulasa</option>
+              </select>
             </div>
 
             <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
@@ -1202,7 +1295,7 @@ export const PracticeTestsPage: React.FC = () => {
                 No matching {hubMode === 'short' ? 'short' : 'long'} questions for this filter yet.
               </p>
               <p className="mt-1 text-xs text-slate-500 dark:text-[#A8B7CA]">
-                Reset filters to All Classes / All Subjects or ask Admin to publish additional questions.
+                Reset Question Format or Subject filters to view all syllabus questions.
               </p>
             </div>
           ) : (
@@ -1219,6 +1312,8 @@ export const PracticeTestsPage: React.FC = () => {
                         setWrittenSelectedId(q.id);
                         setWrittenAnswer('');
                         setWrittenAiFeedback('');
+                        setWrittenAiSuggestedMarks(null);
+                        setWrittenSelfScore(null);
                         setShowModelAnswer(false);
                       }}
                       className={`w-full rounded-xl border p-3.5 text-start transition-colors ${
@@ -1227,10 +1322,10 @@ export const PracticeTestsPage: React.FC = () => {
                           : 'border-slate-200 bg-white hover:border-[#28C7F7]/60 dark:border-[#1E3554] dark:bg-[#12243A]'
                       }`}
                     >
-                      <p className="text-[11px] font-mono text-slate-500 dark:text-[#A8B7CA]">
+                      <p className="text-[11px] font-mono text-slate-500 dark:text-[#A8B7CA] tabular-nums">
                         {q.subject.toUpperCase()} · Class {q.classLevel} · {q.marks} Marks
                       </p>
-                      <p className="mt-1 text-xs font-bold text-slate-900 dark:text-white line-clamp-2">
+                      <p dir="auto" className="mt-1 text-xs font-bold text-slate-900 dark:text-white line-clamp-2">
                         {q.question}
                       </p>
                     </button>
@@ -1240,23 +1335,52 @@ export const PracticeTestsPage: React.FC = () => {
 
               {/* Writing Workspace */}
               {activeWrittenQuestion && (
-                <div className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-5">
+                <div
+                  dir={isRtlSubject(activeWrittenQuestion.subject) ? 'rtl' : 'ltr'}
+                  className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-5"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-[#1E3554] pb-3">
                     <span className="text-xs font-mono text-sky-600 dark:text-[#28C7F7]">
                       Class {activeWrittenQuestion.classLevel} · {activeWrittenQuestion.chapterTitle}
                     </span>
-                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">
                       Total Marks: {activeWrittenQuestion.marks}
                     </span>
                   </div>
 
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white leading-snug">
+                  {activeWrittenQuestion.passageText && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-700 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-slate-200">
+                      <p className="font-bold text-sky-700 dark:text-[#28C7F7] mb-1">Passage / Reference Text</p>
+                      <p dir="auto" className="whitespace-pre-line">{activeWrittenQuestion.passageText}</p>
+                    </div>
+                  )}
+
+                  <h3 dir="auto" className="font-display text-lg font-bold text-slate-900 dark:text-white leading-snug">
                     {activeWrittenQuestion.question}
                   </h3>
 
                   <div>
-                    <label className="block text-xs font-semibold mb-1.5">Your Written Answer</label>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <label className="text-xs font-semibold">Your Written Answer</label>
+                      {writtenQuickSymbols.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1" dir="ltr">
+                          {writtenQuickSymbols.map((sym) => (
+                            <button
+                              key={sym}
+                              type="button"
+                              onClick={() => insertSymbolIntoWrittenPractice(sym)}
+                              className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] hover:border-[#28C7F7] dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                              title={`Insert ${sym}`}
+                            >
+                              {sym}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                     <textarea
+                      ref={writtenInputRef}
+                      dir="auto"
                       rows={hubMode === 'long' ? 9 : 5}
                       value={writtenAnswer}
                       onChange={(e) => setWrittenAnswer(e.target.value)}
@@ -1289,11 +1413,26 @@ export const PracticeTestsPage: React.FC = () => {
                         {showModelAnswer ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                         <span>{showModelAnswer ? 'Hide Model Answer' : 'Show Model Answer'}</span>
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          askTutorAbout(
+                            `Guide me step by step on how to score full ${activeWrittenQuestion.marks} marks for this Class ${activeWrittenQuestion.classLevel} ${activeWrittenQuestion.subject} question: "${activeWrittenQuestion.question}"`,
+                            activeWrittenQuestion.subject,
+                            activeWrittenQuestion.classLevel
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-purple-500/40 bg-purple-500/10 px-3 py-2 text-xs font-semibold text-purple-700 dark:text-purple-300"
+                      >
+                        <Bot className="h-3.5 w-3.5" />
+                        <span>Ask AI Tutor</span>
+                      </button>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-medium text-slate-500">Self-Score:</span>
-                      {[40, 60, 80, 100].map((pct) => (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-medium text-slate-500">Self-Check:</span>
+                      {[0, 40, 60, 80, 100].map((pct) => (
                         <button
                           key={pct}
                           type="button"
@@ -1324,10 +1463,18 @@ export const PracticeTestsPage: React.FC = () => {
                   )}
 
                   {writtenAiFeedback && (
-                    <div className="rounded-xl border border-sky-500/30 bg-sky-50/70 p-4 dark:bg-[#0D1B2D]">
-                      <p className="text-xs font-bold text-sky-700 dark:text-[#28C7F7] mb-2">
-                        Gemini Sindh Board Rubric Feedback
-                      </p>
+                    <div className="rounded-xl border border-sky-500/30 bg-sky-50/70 p-4 dark:bg-[#0D1B2D] space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-sky-700 dark:text-[#28C7F7]">
+                          Estimated Practice Rubric Feedback
+                        </p>
+                        {writtenAiSuggestedMarks && (
+                          <span className="font-mono text-xs font-bold text-sky-800 dark:text-[#28C7F7] tabular-nums">
+                            Estimated: {writtenAiSuggestedMarks.est} / {writtenAiSuggestedMarks.max} Marks (
+                            {Math.round((writtenAiSuggestedMarks.est / writtenAiSuggestedMarks.max) * 100)}%)
+                          </span>
+                        )}
+                      </div>
                       <RichMessageRenderer content={writtenAiFeedback} />
                     </div>
                   )}
@@ -1337,12 +1484,12 @@ export const PracticeTestsPage: React.FC = () => {
                       <p className="text-xs font-bold text-slate-900 dark:text-white">
                         Model Sindh Board Answer &amp; Marking Points
                       </p>
-                      <p className="whitespace-pre-line text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                      <p dir="auto" className="whitespace-pre-line text-xs leading-relaxed text-slate-700 dark:text-slate-300">
                         {activeWrittenQuestion.answer}
                       </p>
-                      {activeWrittenQuestion.keyPoints && activeWrittenQuestion.keyPoints.length > 0 && (
-                        <ul className="list-disc ps-5 text-xs text-slate-600 dark:text-[#A8B7CA] space-y-1">
-                          {activeWrittenQuestion.keyPoints.map((kp) => (
+                      {(activeWrittenQuestion.rubricCriteria || activeWrittenQuestion.keyPoints) && (
+                        <ul dir="auto" className="list-disc ps-5 text-xs text-slate-600 dark:text-[#A8B7CA] space-y-1">
+                          {(activeWrittenQuestion.rubricCriteria || activeWrittenQuestion.keyPoints || []).map((kp) => (
                             <li key={kp}>{kp}</li>
                           ))}
                         </ul>
@@ -1367,13 +1514,13 @@ export const PracticeTestsPage: React.FC = () => {
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-slate-900 dark:text-white truncate">{att.question}</p>
-                      <p className="text-[11px] text-slate-500 dark:text-[#A8B7CA]">
+                      <p dir="auto" className="font-semibold text-slate-900 dark:text-white truncate">{att.question}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-[#A8B7CA] tabular-nums">
                         {att.type.toUpperCase()} · {att.subject.toUpperCase()} · Class {att.classLevel} · {att.date.slice(0, 10)}
                       </p>
                     </div>
                     <span className="font-mono font-bold text-sky-600 dark:text-[#28C7F7] tabular-nums">
-                      Self-Score: {att.selfScorePct ?? 0}%
+                      {typeof att.selfScorePct === 'number' ? `Estimated: ${att.selfScorePct}%` : 'Saved (Unchecked)'}
                     </span>
                   </div>
                 ))}
@@ -1383,328 +1530,51 @@ export const PracticeTestsPage: React.FC = () => {
         </div>
       )}
 
-      {/* MODE 4: REALISTIC BOARD EXAM SIMULATION */}
+      {/* MODE 4: BOARD EXAMINATION PRACTICE */}
       {hubMode === 'exam-sim' && (
-        <>
-          {!simActive ? (
-            <div className="space-y-6">
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                      Realistic Sindh Board Exam Simulation
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">
-                      Structured Section A (MCQs), Section B (Short Questions), and Section C (Long Questions) with live exam countdown and weak-chapter diagnosis.
-                    </p>
-                  </div>
-                  <span className="font-mono text-xs font-bold text-sky-600 dark:text-[#28C7F7]">
-                    {profile.board}
-                  </span>
-                </div>
+        <BoardExamHall onActiveChange={setSimActive} onAskTutor={askTutorAbout} />
+      )}
 
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Class</label>
-                    <select
-                      value={simClass}
-                      onChange={(e) => setSimClass(e.target.value as ClassLevel)}
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
-                    >
-                      <option value="9">Class 9 (Matric Part I)</option>
-                      <option value="10">Class 10 (Matric Part II)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Subject Paper</label>
-                    <select
-                      value={simSubject}
-                      onChange={(e) => setSimSubject(e.target.value as SubjectId)}
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
-                    >
-                      {simAvailableSubjects.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium mb-1">Exam Timer</label>
-                    <select
-                      value={simDurationMins}
-                      onChange={(e) => setSimDurationMins(Number(e.target.value) as 15 | 30 | 60)}
-                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
-                    >
-                      <option value={15}>15 Minutes (Sprint)</option>
-                      <option value={30}>30 Minutes (Standard Mock)</option>
-                      <option value={60}>60 Minutes (Full Paper Simulation)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 dark:border-[#1E3554] pt-4">
-                  <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">
-                    Includes Section A (up to 12 MCQs) · Section B (up to 4 Short Qs) · Section C (up to 2 Long Qs)
-                  </p>
-                  <button
-                    type="button"
-                    onClick={launchExamSimulation}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#28C7F7] px-5 py-2.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
-                  >
-                    <BookOpen className="h-4 w-4" />
-                    <span>Begin Board Exam Simulation</span>
-                  </button>
-                </div>
-              </div>
-
-              {examSimAttempts.length > 0 && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A]">
-                  <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white mb-3">
-                    Completed Mock Exam Papers ({examSimAttempts.length})
-                  </h3>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-slate-200 dark:border-[#1E3554] text-slate-500">
-                          <th className="py-2 pe-4">Date</th>
-                          <th className="py-2 pe-4">Paper</th>
-                          <th className="py-2 pe-4">Marks</th>
-                          <th className="py-2">Weak Chapters</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-[#1E3554]">
-                        {examSimAttempts.map((sim) => (
-                          <tr key={sim.id}>
-                            <td className="py-2 pe-4 font-mono">{sim.date.slice(0, 10)}</td>
-                            <td className="py-2 pe-4 font-semibold">
-                              Class {sim.classLevel} · {sim.subject.toUpperCase()} ({sim.board})
-                            </td>
-                            <td className="py-2 pe-4 font-mono font-bold text-sky-600 dark:text-[#28C7F7] tabular-nums">
-                              {sim.obtainedMarks}/{sim.totalMarks} ({sim.percentage}%)
-                            </td>
-                            <td className="py-2 text-slate-500 dark:text-[#A8B7CA]">
-                              {sim.weakChapters.length > 0 ? sim.weakChapters.join(', ') : 'Strong across all sections'}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
+      {/* MCQ Pre-Submit Confirmation Modal */}
+      {mcqSubmitModalOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/70 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-amber-500" />
+                <span>Submit Practice Test?</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setMcqSubmitModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
-          ) : (
-            <div className="space-y-6">
-              {/* Exam Paper Header */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <p className="text-[11px] font-mono uppercase tracking-wider text-sky-600 dark:text-[#28C7F7]">
-                    {profile.board} · Mock Examination Paper
-                  </p>
-                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                    Class {simClass} · {simSubject.toUpperCase()}
-                  </h2>
-                </div>
-                <div className="flex items-center gap-3">
-                  {!simSubmitted && (
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 font-mono text-xs font-bold text-amber-400 tabular-nums">
-                      <Clock className="h-3.5 w-3.5" />
-                      {Math.floor(simSecondsLeft / 60)}:{String(simSecondsLeft % 60).padStart(2, '0')}
-                    </span>
-                  )}
-                  {!simSubmitted ? (
-                    <button
-                      type="button"
-                      onClick={finalizeExamSimulation}
-                      className="rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
-                    >
-                      Submit Board Paper
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setSimActive(false)}
-                      className="rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F]"
-                    >
-                      Exit Simulation
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {simSubmitted && (
-                <div className="rounded-2xl border border-[#28C7F7]/40 bg-white p-6 dark:bg-[#12243A] space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                      <p className="text-xs font-semibold text-slate-500">Board Simulation Score</p>
-                      <h3 className="font-display text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-                        {simSummary.obtainedMarks} / {simSummary.totalMarks} Marks ({simSummary.pct}%)
-                      </h3>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-[#A8B7CA]">
-                        Section A (MCQs): {simSummary.mcqCorrect}/{simSummary.mcqTotal} · Written (Sec B &amp; C):{' '}
-                        {simSummary.writtenObtained}/{simSummary.writtenTotal}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={simPlannerSent}
-                      onClick={sendSimWeakToPlanner}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-60"
-                    >
-                      <CalendarPlus className="h-4 w-4" />
-                      <span>{simPlannerSent ? 'Weak Chapters Scheduled' : 'Send Weak Chapters to Planner'}</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Section A: MCQs */}
-              {simMcqs.length > 0 && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-5">
-                  <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#1E3554] pb-3">
-                    <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                      Section A — Multiple Choice Questions ({simMcqs.length} Marks)
-                    </h3>
-                    <div className="flex flex-wrap gap-1.5">
-                      {simMcqs.map((q, idx) => (
-                        <button
-                          key={q.id}
-                          type="button"
-                          onClick={() =>
-                            setSimFlagged((prev) => ({ ...prev, [q.id]: !prev[q.id] }))
-                          }
-                          className={`rounded px-2 py-0.5 font-mono text-[11px] font-bold ${
-                            simFlagged[q.id]
-                              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/50'
-                              : simMcqAnswers[q.id] !== undefined
-                              ? 'bg-[#28C7F7]/20 text-[#28C7F7]'
-                              : 'bg-slate-100 text-slate-500 dark:bg-[#0D1B2D]'
-                          }`}
-                          title="Click to toggle review flag"
-                        >
-                          {idx + 1}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="space-y-4">
-                    {simMcqs.map((q, idx) => (
-                      <div
-                        key={q.id}
-                        className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-[#1E3554] dark:bg-[#0D1B2D] space-y-2.5"
-                      >
-                        <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                          {idx + 1}. {q.question}
-                        </p>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          {q.options.map((opt, optIdx) => {
-                            const selected = simMcqAnswers[q.id] === optIdx;
-                            const isCorrect = q.correctIndex === optIdx;
-                            let cls =
-                              'border-slate-200 bg-white dark:border-[#1E3554] dark:bg-[#12243A]';
-                            if (simSubmitted) {
-                              if (isCorrect) cls = 'border-emerald-500 bg-emerald-500/15 text-emerald-300';
-                              else if (selected) cls = 'border-rose-500 bg-rose-500/15 text-rose-300';
-                            } else if (selected) {
-                              cls = 'border-[#28C7F7] bg-[#28C7F7]/15 text-[#F8FAFC]';
-                            }
-                            return (
-                              <button
-                                key={optIdx}
-                                type="button"
-                                disabled={simSubmitted}
-                                onClick={() =>
-                                  setSimMcqAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
-                                }
-                                className={`rounded-lg border px-3 py-2 text-start text-xs font-medium ${cls}`}
-                              >
-                                <strong className="font-mono me-1.5">{String.fromCharCode(65 + optIdx)}.</strong>
-                                {opt}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Section B & C: Short & Long */}
-              {[
-                { title: 'Section B — Short-Answer Questions', list: simShortQs, rows: 4 },
-                { title: 'Section C — Descriptive / Long Questions', list: simLongQs, rows: 7 },
-              ].map((sec) =>
-                sec.list.length > 0 ? (
-                  <div
-                    key={sec.title}
-                    className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4"
-                  >
-                    <h3 className="font-display text-base font-bold text-slate-900 dark:text-white border-b border-slate-200 dark:border-[#1E3554] pb-3">
-                      {sec.title}
-                    </h3>
-                    {sec.list.map((q, idx) => (
-                      <div
-                        key={q.id}
-                        className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-[#1E3554] dark:bg-[#0D1B2D] space-y-3"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                            Q{idx + 1}. {q.question}
-                          </p>
-                          <span className="font-mono text-xs font-bold text-sky-600 dark:text-[#28C7F7] shrink-0">
-                            {q.marks} Marks
-                          </span>
-                        </div>
-                        <textarea
-                          rows={sec.rows}
-                          disabled={simSubmitted}
-                          value={simWrittenAnswers[q.id] || ''}
-                          onChange={(e) =>
-                            setSimWrittenAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
-                          }
-                          placeholder="Write your Sindh Board examination answer..."
-                          className="w-full rounded-lg border border-slate-200 bg-white p-3 text-xs leading-relaxed dark:border-[#1E3554] dark:bg-[#12243A] focus:border-[#28C7F7] focus:outline-none"
-                        />
-                        {simSubmitted && (
-                          <div className="space-y-2 border-t border-slate-200 dark:border-[#1E3554] pt-3">
-                            <p className="text-xs font-bold text-emerald-500">Model Marking Key:</p>
-                            <p className="whitespace-pre-line text-xs text-slate-600 dark:text-[#A8B7CA]">
-                              {q.answer}
-                            </p>
-                            <div className="flex items-center gap-2 pt-1">
-                              <span className="text-xs font-semibold">Self-Evaluate Accuracy:</span>
-                              {[0, 40, 60, 80, 100].map((pct) => (
-                                <button
-                                  key={pct}
-                                  type="button"
-                                  onClick={() =>
-                                    setSimWrittenSelfPct((prev) => ({ ...prev, [q.id]: pct }))
-                                  }
-                                  className={`rounded px-2 py-0.5 text-xs font-bold ${
-                                    (simWrittenSelfPct[q.id] ?? 75) === pct
-                                      ? 'bg-[#28C7F7] text-[#07111F]'
-                                      : 'border border-slate-300 dark:border-[#1E3554]'
-                                  }`}
-                                >
-                                  {pct}%
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ) : null
-              )}
+            <div className="space-y-1.5 text-xs text-slate-600 dark:text-[#A8B7CA] tabular-nums">
+              <p>Total Questions: <strong>{activeQuestions.length}</strong></p>
+              <p>Unanswered MCQs: <strong>{mcqUnansweredCount}</strong></p>
+              <p>Flagged for Review: <strong>{mcqFlaggedCount}</strong></p>
             </div>
-          )}
-        </>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setMcqSubmitModalOpen(false)}
+                className="rounded-lg border border-slate-200 dark:border-[#1E3554] px-4 py-2 text-xs font-semibold"
+              >
+                Return to Quiz
+              </button>
+              <button
+                type="button"
+                onClick={finalizeTest}
+                className="rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+              >
+                Confirm &amp; Submit
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

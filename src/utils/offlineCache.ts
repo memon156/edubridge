@@ -1,4 +1,4 @@
-export const PDF_CACHE_NAME = 'edubridge-pdfs-v2';
+export const PDF_CACHE_NAME = 'edubridge-pdfs-v3';
 const LOW_BANDWIDTH_KEY = 'edubridge_low_bandwidth_pdf';
 
 export interface CachedPdfEntry {
@@ -30,17 +30,23 @@ export function normalizeCacheUrl(rawUrl: string): string {
     const u = new URL(rawUrl, window.location.origin);
     if (u.origin === window.location.origin) {
       u.searchParams.delete('mode');
+      u.searchParams.delete('download');
       return `${u.pathname}${u.search}`;
     }
     return rawUrl;
   } catch {
-    return rawUrl.replace(/[?&]mode=low-bandwidth/, '');
+    return rawUrl.replace(/[?&](mode=low-bandwidth|download=1)/g, '');
   }
 }
 
 export function isSameOriginPdfUrl(rawUrl?: string): boolean {
   if (!rawUrl) return false;
-  if (rawUrl.startsWith('/assets/') || rawUrl.startsWith('/api/papers/file/') || rawUrl.startsWith('/api/textbooks/file/')) {
+  if (
+    rawUrl.startsWith('/assets/') ||
+    rawUrl.startsWith('/api/papers/file/') ||
+    rawUrl.startsWith('/api/textbooks/file/') ||
+    rawUrl.startsWith('/api/notes/file/')
+  ) {
     return true;
   }
   return false;
@@ -50,11 +56,26 @@ export function getPdfDeliveryUrl(rawUrl: string, lowBandwidth = isLowBandwidthM
   if (!rawUrl) return rawUrl;
   if (
     lowBandwidth &&
-    (rawUrl.startsWith('/api/papers/file/') || rawUrl.startsWith('/api/textbooks/file/'))
+    (rawUrl.startsWith('/api/papers/file/') ||
+      rawUrl.startsWith('/api/textbooks/file/') ||
+      rawUrl.startsWith('/api/notes/file/'))
   ) {
     return rawUrl.includes('?') ? `${rawUrl}&mode=low-bandwidth` : `${rawUrl}?mode=low-bandwidth`;
   }
   return rawUrl;
+}
+
+export function getPdfDownloadUrl(rawUrl: string): string {
+  if (!rawUrl) return rawUrl;
+  const clean = normalizeCacheUrl(rawUrl);
+  if (
+    clean.startsWith('/api/papers/file/') ||
+    clean.startsWith('/api/textbooks/file/') ||
+    clean.startsWith('/api/notes/file/')
+  ) {
+    return clean.includes('?') ? `${clean}&download=1` : `${clean}?download=1`;
+  }
+  return clean;
 }
 
 export async function isPdfCachedOffline(rawUrl?: string): Promise<boolean> {

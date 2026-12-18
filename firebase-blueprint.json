@@ -185,6 +185,66 @@
       },
       "required": ["id", "ownerId", "date", "classLevel", "subject", "totalQuestions", "correctCount", "percentage", "durationSeconds", "timedMode", "createdAt"]
     },
+    "ShortLongAttempt": {
+      "title": "ShortLongAttempt",
+      "description": "Completed short or long written answer attempt with optional AI feedback.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "date": { "type": "string", "maxLength": 40 },
+        "classLevel": { "type": "string", "enum": ["9", "10"] },
+        "subject": { "type": "string", "maxLength": 40 },
+        "chapterId": { "type": "string", "maxLength": 80 },
+        "type": { "type": "string", "enum": ["short", "long"] },
+        "questionId": { "type": "string", "maxLength": 128 },
+        "question": { "type": "string", "maxLength": 1000 },
+        "studentAnswer": { "type": "string", "maxLength": 8000 },
+        "marks": { "type": "number" },
+        "aiFeedback": { "type": "string", "maxLength": 4000 },
+        "selfScorePct": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "date", "classLevel", "subject", "chapterId", "type", "questionId", "question", "studentAnswer", "marks", "createdAt"]
+    },
+    "ExamSimulation": {
+      "title": "ExamSimulation",
+      "description": "Full BISE/BSEK board exam simulation record across Sections A, B, and C.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "date": { "type": "string", "maxLength": 40 },
+        "classLevel": { "type": "string", "enum": ["9", "10"] },
+        "subject": { "type": "string", "maxLength": 40 },
+        "board": { "type": "string", "maxLength": 80 },
+        "totalMarks": { "type": "number" },
+        "obtainedMarks": { "type": "number" },
+        "percentage": { "type": "number" },
+        "durationSeconds": { "type": "number" },
+        "mcqCount": { "type": "number" },
+        "shortCount": { "type": "number" },
+        "longCount": { "type": "number" },
+        "weakChapters": { "type": "array", "description": "Bounded weak chapters (max 25)." },
+        "missedTopics": { "type": "array", "description": "Bounded missed topics (max 25)." },
+        "examTypeMode": { "type": "string", "maxLength": 32 },
+        "difficultyMode": { "type": "string", "maxLength": 32 },
+        "adaptiveMode": { "type": "boolean" },
+        "customExamId": { "type": "string", "maxLength": 128 },
+        "mcqObtainedMarks": { "type": "number" },
+        "mcqTotalMarks": { "type": "number" },
+        "writtenObtainedMarks": { "type": "number" },
+        "writtenTotalMarks": { "type": "number" },
+        "writtenCheckedCount": { "type": "number" },
+        "writtenTotalAttempted": { "type": "number" },
+        "avgSecondsPerQuestion": { "type": "number" },
+        "grade": { "type": "string", "maxLength": 12 },
+        "passed": { "type": "boolean" },
+        "isEstimatedScore": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "date", "classLevel", "subject", "board", "totalMarks", "obtainedMarks", "percentage", "durationSeconds", "mcqCount", "shortCount", "longCount", "createdAt"]
+    },
     "StudySessionLog": {
       "title": "StudySessionLog",
       "description": "Logged student study session entry.",
@@ -234,7 +294,13 @@
         "description": { "type": "string", "maxLength": 2000 },
         "url": { "type": "string", "maxLength": 500 },
         "fileName": { "type": "string", "maxLength": 200 },
+        "storedFileName": { "type": "string", "maxLength": 240 },
         "fileSizeBytes": { "type": "number" },
+        "pageCount": { "type": "number" },
+        "extractedText": { "type": "string", "maxLength": 25000 },
+        "extractedSnippet": { "type": "string", "maxLength": 1000 },
+        "fileHash": { "type": "string", "maxLength": 128 },
+        "jobId": { "type": "string", "maxLength": 128 },
         "language": { "type": "string", "enum": ["English", "Urdu", "Sindhi"] },
         "solutionStatus": { "type": "string", "enum": ["Solved", "Unsolved", "Marking Scheme"] },
         "isRepeated": { "type": "boolean" },
@@ -261,8 +327,15 @@
         "language": { "type": "string", "enum": ["English", "Urdu", "Sindhi"] },
         "description": { "type": "string", "maxLength": 2000 },
         "pdfUrl": { "type": "string", "maxLength": 500 },
+        "officialPortalUrl": { "type": "string", "maxLength": 500 },
         "fileName": { "type": "string", "maxLength": 200 },
+        "storedFileName": { "type": "string", "maxLength": 240 },
         "fileSizeBytes": { "type": "number" },
+        "pageCount": { "type": "number" },
+        "extractedText": { "type": "string", "maxLength": 25000 },
+        "extractedSnippet": { "type": "string", "maxLength": 1000 },
+        "fileHash": { "type": "string", "maxLength": 128 },
+        "jobId": { "type": "string", "maxLength": 128 },
         "chaptersList": { "type": "array", "description": "Bounded chapter list (max 40)." },
         "availability": { "type": "string", "enum": ["uploaded-pdf", "chapter-guide", "not-uploaded"] },
         "contentStatus": { "type": "string", "enum": ["draft", "under-review", "verified", "published"] },
@@ -270,6 +343,67 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "ownerId", "title", "subject", "classLevel", "board", "edition", "language", "description", "availability", "contentStatus", "createdAt", "updatedAt"]
+    },
+    "UploadedNotePdfRecord": {
+      "title": "UploadedNotePdfRecord",
+      "description": "Uploaded Sindh Board study notes PDF with extracted searchable text.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 40 },
+        "classLevel": { "type": "string", "enum": ["9", "10"] },
+        "chapter": { "type": "string", "maxLength": 120 },
+        "board": { "type": "string", "maxLength": 80 },
+        "year": { "type": "number" },
+        "language": { "type": "string", "enum": ["English", "Urdu", "Sindhi"] },
+        "description": { "type": "string", "maxLength": 2000 },
+        "pdfUrl": { "type": "string", "maxLength": 500 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "storedFileName": { "type": "string", "maxLength": 240 },
+        "fileSizeBytes": { "type": "number" },
+        "pageCount": { "type": "number" },
+        "extractedText": { "type": "string", "maxLength": 25000 },
+        "extractedSnippet": { "type": "string", "maxLength": 1000 },
+        "fileHash": { "type": "string", "maxLength": 128 },
+        "jobId": { "type": "string", "maxLength": 128 },
+        "contentStatus": { "type": "string", "enum": ["draft", "under-review", "verified", "published"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "subject", "classLevel", "pdfUrl", "fileName", "contentStatus", "createdAt", "updatedAt"]
+    },
+    "PdfUploadJob": {
+      "title": "PdfUploadJob",
+      "description": "Server-side PDF upload and background processing job metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "fileName": { "type": "string", "maxLength": 240 },
+        "storedFileName": { "type": "string", "maxLength": 240 },
+        "pdfUrl": { "type": "string", "maxLength": 500 },
+        "fileSizeBytes": { "type": "number" },
+        "totalChunks": { "type": "number" },
+        "uploadedBytes": { "type": "number" },
+        "fingerprint": { "type": "string", "maxLength": 240 },
+        "fileHash": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Pending", "Uploading", "Uploaded", "Processing", "Completed", "Failed"] },
+        "detectedType": { "type": "string", "enum": ["textbook", "notes", "past-paper"] },
+        "detectedClass": { "type": "string", "enum": ["9", "10"] },
+        "detectedSubject": { "type": "string", "maxLength": 40 },
+        "detectedYear": { "type": "number" },
+        "pageCount": { "type": "number" },
+        "extractedSnippet": { "type": "string", "maxLength": 1000 },
+        "publishedDocId": { "type": "string", "maxLength": 128 },
+        "publishedCollection": { "type": "string", "enum": ["textbooks", "papers", "uploadedNotes"] },
+        "retryCount": { "type": "number" },
+        "errorMessage": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "fileName", "fileSizeBytes", "status", "retryCount", "createdAt", "updatedAt"]
     },
     "CuratedContentRecord": {
       "title": "CuratedContentRecord",
@@ -339,6 +473,14 @@
       "schema": { "$ref": "#/entities/QuizAttempt" },
       "description": "Student quiz and mock exam attempts."
     },
+    "/users/{userId}/shortLongAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/ShortLongAttempt" },
+      "description": "Student written short/long answer attempts."
+    },
+    "/users/{userId}/examSimulations/{simId}": {
+      "schema": { "$ref": "#/entities/ExamSimulation" },
+      "description": "Student board exam simulation attempts."
+    },
     "/users/{userId}/studySessions/{sessionId}": {
       "schema": { "$ref": "#/entities/StudySessionLog" },
       "description": "Student logged study sessions."
@@ -349,11 +491,19 @@
     },
     "/papers/{paperId}": {
       "schema": { "$ref": "#/entities/PastPaperRecord" },
-      "description": "Published or student-contributed past papers metadata."
+      "description": "Published past papers metadata with extracted search text."
     },
     "/textbooks/{textbookId}": {
       "schema": { "$ref": "#/entities/TextbookRecord" },
-      "description": "Published or student-contributed STBB textbooks metadata."
+      "description": "Published STBB textbooks metadata with extracted search text."
+    },
+    "/uploadedNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/UploadedNotePdfRecord" },
+      "description": "Uploaded study notes PDFs with extracted searchable text."
+    },
+    "/pdfUploadJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/PdfUploadJob" },
+      "description": "Admin-managed server PDF upload and processing queue records."
     },
     "/customSubjects/{subjectId}": {
       "schema": { "$ref": "#/entities/CuratedContentRecord" },
@@ -374,6 +524,10 @@
     "/adminMcqs/{mcqId}": {
       "schema": { "$ref": "#/entities/CuratedContentRecord" },
       "description": "Admin-published practice MCQs."
+    },
+    "/customExams/{examId}": {
+      "schema": { "$ref": "#/entities/CuratedContentRecord" },
+      "description": "Admin-scheduled custom board examinations."
     },
     "/adminDiagrams/{diagramId}": {
       "schema": { "$ref": "#/entities/CuratedContentRecord" },

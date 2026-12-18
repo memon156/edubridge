@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Cloud, Database, HardDriveDownload, Languages, LogIn, LogOut, Moon, RefreshCw, ShieldCheck, Sun, Trash2, UserCheck, Wifi } from 'lucide-react';
+import { Cloud, Database, HardDriveDownload, Languages, LogIn, LogOut, Moon, RefreshCw, Shield, ShieldCheck, Sun, Trash2, UserCheck, Wifi } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useEdu } from '../../context/EduContext';
 import type { BoardName, ClassLevel } from '../../types/edu';
 import {
@@ -27,6 +28,7 @@ export const ProfileSettingsPage: React.FC = () => {
     syncStatus,
     pushNotification,
   } = useEdu();
+  const navigate = useNavigate();
 
   const [name, setName] = useState(profile.name);
   const [classLevel, setClassLevel] = useState<ClassLevel>(profile.classLevel);
@@ -250,6 +252,18 @@ export const ProfileSettingsPage: React.FC = () => {
             </button>
           </div>
         )}
+
+        <div className="border-t border-slate-100 dark:border-[#1E3554] pt-3 flex items-center justify-between gap-2 text-xs">
+          <span className="text-slate-500 dark:text-[#A8B7CA]">Administrator &amp; PDF library access</span>
+          <button
+            type="button"
+            onClick={() => navigate('/app/admin')}
+            className="inline-flex items-center gap-1.5 font-semibold text-sky-700 hover:underline dark:text-[#28C7F7] whitespace-nowrap"
+          >
+            <Shield className="h-3.5 w-3.5" />
+            <span>{authSession?.role === 'admin' ? 'Open Admin Console' : 'Staff Admin Portal'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Low-Bandwidth Delivery & Offline PDF Cache Manager */}

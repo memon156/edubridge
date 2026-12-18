@@ -72,7 +72,13 @@ export interface TextbookRecord {
   pdfUrl?: string;
   officialPortalUrl?: string;
   fileName?: string;
+  storedFileName?: string;
   fileSizeBytes?: number;
+  pageCount?: number;
+  extractedText?: string;
+  extractedSnippet?: string;
+  fileHash?: string;
+  jobId?: string;
   chaptersList: string[];
   definitions: Array<{ term: string; definition: string }>;
   exercisesCount: number;
@@ -95,7 +101,13 @@ export interface PastPaper {
   url?: string;
   pdfDataUrl?: string;
   fileName?: string;
+  storedFileName?: string;
   fileSizeBytes?: number;
+  pageCount?: number;
+  extractedText?: string;
+  extractedSnippet?: string;
+  fileHash?: string;
+  jobId?: string;
   isUploaded?: boolean;
   language?: MediumLanguage;
   solutionStatus?: 'Solved' | 'Unsolved' | 'Marking Scheme';
@@ -105,6 +117,99 @@ export interface PastPaper {
   createdAt: string;
 }
 
+export type PdfUploadStatus =
+  | 'Pending'
+  | 'Uploading'
+  | 'Uploaded'
+  | 'Processing'
+  | 'Completed'
+  | 'Failed';
+
+export type PdfDocumentType = 'textbook' | 'notes' | 'past-paper';
+
+export interface UploadedNotePdf {
+  id: string;
+  title: string;
+  subject: SubjectId;
+  classLevel: ClassLevel;
+  chapter: string;
+  board: BoardName;
+  year: number;
+  language: MediumLanguage;
+  description: string;
+  pdfUrl: string;
+  fileName: string;
+  storedFileName?: string;
+  fileSizeBytes?: number;
+  pageCount?: number;
+  extractedText?: string;
+  extractedSnippet?: string;
+  fileHash?: string;
+  jobId?: string;
+  contentStatus: ContentStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PdfUploadJob {
+  id: string;
+  fileName: string;
+  storedFileName?: string;
+  pdfUrl?: string;
+  fileSizeBytes: number;
+  totalChunks: number;
+  chunkSizeBytes?: number;
+  receivedChunks: number[];
+  uploadedBytes: number;
+  fingerprint: string;
+  fileHash?: string;
+  status: PdfUploadStatus;
+  requestedType: PdfDocumentType | 'auto';
+  requestedClass?: ClassLevel | 'auto';
+  requestedSubject?: SubjectId | 'auto';
+  requestedYear?: number | null;
+  requestedTitle?: string;
+  requestedBoard?: BoardName;
+  requestedLanguage?: MediumLanguage;
+  requestedChapter?: string;
+  requestedDescription?: string;
+  targetDocId?: string;
+  detectedType?: PdfDocumentType;
+  detectedClass?: ClassLevel;
+  detectedSubject?: SubjectId;
+  detectedYear?: number;
+  pageCount?: number;
+  extractedSnippet?: string;
+  publishedDocId?: string;
+  publishedCollection?: 'textbooks' | 'papers' | 'uploadedNotes';
+  retryCount: number;
+  nextRetryAt?: string | null;
+  errorMessage?: string | null;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string | null;
+}
+
+export type BoardExamMode =
+  | 'full-board'
+  | 'subject'
+  | 'chapter'
+  | 'half-book'
+  | 'full-book'
+  | 'monthly'
+  | 'conceptual-hard'
+  | 'past-paper';
+
+export type QuestionDifficulty = 'easy' | 'medium' | 'hard' | 'board-challenge';
+
+export type QuestionSourceTier =
+  | 'stbb-textbook'
+  | 'bise-pattern'
+  | 'verified-past-paper'
+  | 'textbook-exercise'
+  | 'ai-conceptual-practice';
+
 export interface MCQQuestion {
   id: string;
   classLevel: ClassLevel;
@@ -112,15 +217,23 @@ export interface MCQQuestion {
   chapterId: string;
   chapterTitle: string;
   topic: string;
-  difficulty: 'easy' | 'medium' | 'hard';
+  difficulty: QuestionDifficulty;
   question: string;
   options: [string, string, string, string];
   correctIndex: number;
   explanation: string;
   sourceNote?: string;
+  sourceTier?: QuestionSourceTier;
+  sourceReference?: string;
+  syllabusVersion?: string;
+  marks?: number;
   diagramId?: string;
+  diagramImageUrl?: string;
   isBoardImportant?: boolean;
   contentStatus?: ContentStatus;
+  questionSubType?: 'standard' | 'numerical' | 'grammar' | 'comprehension' | 'translation' | 'code' | 'vocabulary' | 'idiom';
+  passageText?: string;
+  syllabusStatus?: 'stbb-verified' | 'board-practice';
 }
 
 export interface SolvedQuestion {
@@ -130,6 +243,7 @@ export interface SolvedQuestion {
   chapterId: string;
   chapterTitle: string;
   type: 'short' | 'long' | 'mcq';
+  difficulty?: QuestionDifficulty;
   question: string;
   answer: string;
   keyPoints?: string[];
@@ -137,7 +251,71 @@ export interface SolvedQuestion {
   boardStyleTip?: string;
   language?: MediumLanguage;
   isBoardImportant?: boolean;
+  sourceTier?: QuestionSourceTier;
+  sourceReference?: string;
+  syllabusVersion?: string;
+  diagramId?: string;
+  diagramImageUrl?: string;
   contentStatus?: ContentStatus;
+  questionSubType?:
+    | 'short'
+    | 'long'
+    | 'numerical'
+    | 'derivation'
+    | 'diagram'
+    | 'theorem'
+    | 'code'
+    | 'essay'
+    | 'letter'
+    | 'application'
+    | 'comprehension'
+    | 'translation'
+    | 'grammar'
+    | 'tashreeh'
+    | 'khulasa'
+    | 'ayat-hadith';
+  passageText?: string;
+  rubricCriteria?: string[];
+  syllabusStatus?: 'stbb-verified' | 'board-practice';
+}
+
+export interface CustomExamPaper {
+  id: string;
+  title: string;
+  classLevel: ClassLevel;
+  subject: SubjectId;
+  board: BoardName;
+  examTypeMode: BoardExamMode;
+  difficultyMode: QuestionDifficulty | 'full-board' | 'adaptive';
+  chapterIds: string[];
+  durationMinutes: number;
+  passingPercentage: number;
+  mcqIds: string[];
+  shortIds: string[];
+  longIds: string[];
+  totalMarks: number;
+  instructions?: string;
+  startsAt?: string;
+  endsAt?: string;
+  isPublished: boolean;
+  contentStatus: ContentStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CoverageAuditItem {
+  classLevel: ClassLevel;
+  subject: SubjectId;
+  subjectName: string;
+  totalChapters: number;
+  chaptersWithMcqs: number;
+  chaptersWithWritten: number;
+  mcqCount: number;
+  shortCount: number;
+  longCount: number;
+  boardChallengeCount: number;
+  verifiedPastPaperCount: number;
+  missingChapters: string[];
 }
 
 export interface AdminStructuredNote {
@@ -314,6 +492,21 @@ export interface ExamSimulationAttempt {
   shortCount: number;
   longCount: number;
   weakChapters: string[];
+  missedTopics?: string[];
+  examTypeMode?: BoardExamMode;
+  difficultyMode?: QuestionDifficulty | 'full-board' | 'adaptive';
+  adaptiveMode?: boolean;
+  customExamId?: string;
+  mcqObtainedMarks?: number;
+  mcqTotalMarks?: number;
+  writtenObtainedMarks?: number;
+  writtenTotalMarks?: number;
+  writtenCheckedCount?: number;
+  writtenTotalAttempted?: number;
+  avgSecondsPerQuestion?: number;
+  grade?: string;
+  passed?: boolean;
+  isEstimatedScore?: boolean;
 }
 
 export interface RecentOpenedItem {

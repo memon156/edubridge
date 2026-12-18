@@ -2,8 +2,13 @@ node_modules/
 build/
 dist/
 coverage/
+data/
+uploads/
+dist-server/
+tmp/
+*.tmp
+DRAFT_firestore.rules
 .DS_Store
 *.log
 .env*
 !.env.example
-data/.session-secret

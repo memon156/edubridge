@@ -1,13 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { onIdTokenChanged, type User } from 'firebase/auth';
 import { CHAPTERS, MCQ_BANK, SOLVED_QA, SUBJECT_META } from '../data/curriculum';
 import { SCIENCE_DIAGRAMS } from '../data/diagrams';
 import { INITIAL_PAST_PAPERS } from '../data/pastPapers';
 import { INITIAL_TEXTBOOKS } from '../data/textbooks';
 import { TRANSLATIONS } from '../data/translations';
+import { evaluateAchievements as evaluateAchievementsCore } from '../utils/gamification';
 import { auth, signInWithGoogle, signOutFirebase } from '../lib/firebase';
 import {
   checkIsFirebaseAdmin,
+  clearConfirmedUserDoc,
   createExamSimulationCloud,
   createQuizAttemptCloud,
   createShortLongAttemptCloud,
@@ -17,6 +19,7 @@ import {
   fetchPublishedDynamicContent,
   loadOrInitUserWorkspace,
   saveCompactUserWorkspace,
+  updateExamSimulationCloud,
   upsertStudentNoteCloud,
   upsertStudyTaskCloud,
   type CloudUserWorkspace,
@@ -46,6 +49,7 @@ import type {
   SubjectMetaItem,
   TextbookRecord,
   UnlockedAchievement,
+  UploadedNotePdf,
   XpRewardEntry,
 } from '../types/edu';
 
@@ -56,6 +60,8 @@ export interface AuthSession {
   name: string;
   role: 'student' | 'admin';
   hasRecoveryPin?: boolean;
+  isFirebaseAdmin?: boolean;
+  viaPasscode?: boolean;
 }
 
 export interface PlatformSettings {
@@ -183,6 +189,7 @@ interface EduContextValue extends PersistedEduState {
   allChapters: ChapterInfo[];
   allTextbooks: TextbookRecord[];
   allPapers: PastPaper[];
+  uploadedNotes: UploadedNotePdf[];
   allMcqs: MCQQuestion[];
   adminNotes: AdminStructuredNote[];
   allSolvedQa: SolvedQuestion[];
@@ -206,11 +213,30 @@ interface EduContextValue extends PersistedEduState {
   updateNote: (id: string, patch: Partial<StudentNote>) => void;
   deleteNote: (id: string) => void;
   addTask: (task: Omit<StudyTask, 'id' | 'createdAt'>) => void;
+  updateTask: (id: string, patch: Partial<Pick<StudyTask, 'title' | 'dueDate' | 'priority' | 'completed' | 'notes' | 'subject'>>) => void;
   toggleTask: (id: string) => void;
   deleteTask: (id: string) => void;
   recordQuizAttempt: (attempt: Omit<QuizAttempt, 'id' | 'date'>) => void;
   recordShortLongAttempt: (attempt: Omit<ShortLongTestAttempt, 'id' | 'date'>) => void;
-  recordExamSimAttempt: (attempt: Omit<ExamSimulationAttempt, 'id' | 'date'>) => void;
+  recordExamSimAttempt: (attempt: Omit<ExamSimulationAttempt, 'id' | 'date'>) => string;
+  updateExamSimAttempt: (
+    id: string,
+    patch: Partial<
+      Pick<
+        ExamSimulationAttempt,
+        | 'obtainedMarks'
+        | 'percentage'
+        | 'weakChapters'
+        | 'missedTopics'
+        | 'grade'
+        | 'passed'
+        | 'mcqObtainedMarks'
+        | 'writtenObtainedMarks'
+        | 'writtenCheckedCount'
+        | 'isEstimatedScore'
+      >
+    >
+  ) => void;
   completeDailyChallenge: (date: string, questionIds: string[], answers: Record<string, number>, score: number) => void;
   logStudySession: (session: Omit<StudySessionLog, 'id' | 'date'>) => void;
   toggleChapterCompleted: (chapterId: string) => void;
@@ -222,10 +248,14 @@ interface EduContextValue extends PersistedEduState {
   resetDemoData: () => void;
   setAuthSession: (session: AuthSession | null) => void;
   signInWithGoogleAccount: () => Promise<void>;
+  unlockAdminWithPasscode: (passcode: string, mode: 'login' | 'bootstrap') => Promise<void>;
+  lockAdminSession: () => void;
   signOut: () => Promise<void>;
   syncFromCloud: (token?: string) => Promise<void>;
   refreshDynamicContent: () => Promise<void>;
 }
+
+const ADMIN_TOKEN_STORAGE_KEY = 'eb_admin_token_v1';
 
 const STORAGE_KEY = 'edubridge3_state_v1';
 
@@ -566,85 +596,8 @@ function evaluateAchievements(
   state: PersistedEduState,
   config: GamificationConfigState,
   chaptersList: ChapterInfo[] = CHAPTERS
-): {
-  xp: number;
-  xpHistory: XpRewardEntry[];
-  unlockedBadges: UnlockedAchievement[];
-  notifications: AppNotification[];
-} {
-  const existingKeys = new Set(state.xpHistory.map((x) => x.sourceKey));
-  const unlockedIds = new Set(state.unlockedBadges.map((b) => b.id));
-  const today = new Date().toISOString().slice(0, 10);
-  const now = new Date().toISOString();
-
-  const completedChapters = chaptersList.filter((c) => state.completedChapterIds.includes(c.id));
-  const completedDailyList = Object.values(state.dailyChallenges).filter((d) => d.completed);
-
-  const bioCount =
-    completedChapters.filter((c) => c.subject === 'biology').length +
-    state.quizHistory.filter((q) => q.subject === 'biology').length;
-  const mathHighQuiz = state.quizHistory.some((q) => q.subject === 'mathematics' && q.percentage >= 80);
-  const mathChapters = completedChapters.filter((c) => c.subject === 'mathematics').length;
-
-  const hasBio = bioCount > 0;
-  const hasPhy =
-    completedChapters.some((c) => c.subject === 'physics') ||
-    state.quizHistory.some((q) => q.subject === 'physics');
-  const hasChem =
-    completedChapters.some((c) => c.subject === 'chemistry') ||
-    state.quizHistory.some((q) => q.subject === 'chemistry');
-
-  const perfectQuiz =
-    state.quizHistory.some((q) => q.percentage === 100) ||
-    completedDailyList.some((d) => d.questionIds.length > 0 && d.score === d.questionIds.length);
-
-  const criteriaMap: Record<string, boolean> = {
-    'first-quiz': state.quizHistory.length >= 1 || completedDailyList.length >= 1,
-    'biology-explorer': bioCount >= 2,
-    'mathematics-master': mathHighQuiz || mathChapters >= 2,
-    'science-champion': hasBio && hasPhy && hasChem,
-    'five-chapters': state.completedChapterIds.length >= 5,
-    'perfect-score': perfectQuiz,
-  };
-
-  let nextXp = state.xp;
-  const nextHistory = [...state.xpHistory];
-  const nextBadges = [...state.unlockedBadges];
-  const nextNotifs = [...state.notifications];
-
-  for (const rule of config.achievementRules) {
-    if (!rule.enabled) continue;
-    const sourceKey = `badge:${rule.id}`;
-    if (unlockedIds.has(rule.id) || existingKeys.has(sourceKey)) continue;
-    if (!criteriaMap[rule.id]) continue;
-
-    unlockedIds.add(rule.id);
-    existingKeys.add(sourceKey);
-    nextBadges.unshift({ id: rule.id, unlockedAt: now });
-    nextXp += rule.xpBonus;
-    nextHistory.unshift({
-      id: `xp-${Date.now()}-${rule.id}`,
-      sourceKey,
-      label: `Badge: ${rule.title}`,
-      points: rule.xpBonus,
-      date: today,
-    });
-    nextNotifs.unshift({
-      id: `notif-badge-${rule.id}-${Date.now()}`,
-      title: `Achievement Unlocked: ${rule.title}`,
-      message: `${rule.description} (+${rule.xpBonus} XP bonus)`,
-      createdAt: now,
-      read: false,
-      category: 'achievement',
-    });
-  }
-
-  return {
-    xp: nextXp,
-    xpHistory: nextHistory.slice(0, 200),
-    unlockedBadges: nextBadges,
-    notifications: nextNotifs.slice(0, 25),
-  };
+) {
+  return evaluateAchievementsCore(state, config, chaptersList);
 }
 
 const EduContext = createContext<EduContextValue | null>(null);
@@ -656,6 +609,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [customSubjects, setCustomSubjects] = useState<SubjectMetaItem[]>([]);
   const [customChapters, setCustomChapters] = useState<ChapterInfo[]>([]);
   const [serverTextbooks, setServerTextbooks] = useState<TextbookRecord[]>([]);
+  const [serverUploadedNotes, setServerUploadedNotes] = useState<UploadedNotePdf[]>([]);
   const [adminNotes, setAdminNotes] = useState<AdminStructuredNote[]>([]);
   const [adminShortLong, setAdminShortLong] = useState<SolvedQuestion[]>([]);
   const [adminDiagrams, setAdminDiagrams] = useState<ScienceDiagram[]>([]);
@@ -668,7 +622,13 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [aiConfigured, setAiConfigured] = useState<boolean>(false);
-  const [authSession, setAuthSession] = useState<AuthSession | null>(null);
+  const [authSessionOverride, setAuthSession] = useState<AuthSession | null>(null);
+  const [adminPasscodeToken, setAdminPasscodeToken] = useState<string | null>(null);
+  const [firebaseAuthState, setFirebaseAuthState] = useState<{
+    user: User;
+    idToken: string;
+    isFirebaseAdmin: boolean;
+  } | null>(null);
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings>({
     platformAnnouncement: '',
     allowStudentUploads: true,
@@ -678,6 +638,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'offline'>('idle');
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const cloudReadyRef = useRef<boolean>(false);
+  const hydratedUidRef = useRef<string | null>(null);
   const stateRef = useRef<PersistedEduState>(state);
   stateRef.current = state;
 
@@ -708,6 +669,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCustomSubjects(c.customSubjects);
       setCustomChapters(c.customChapters);
       setServerTextbooks(c.textbooks);
+      setServerUploadedNotes(c.uploadedNotes || []);
       setAdminNotes(c.adminNotes);
       setAdminShortLong(c.shortLongQuestions);
       setAdminDiagrams(c.adminDiagrams);
@@ -766,7 +728,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const hydrateUserFromFirestore = useCallback(
     async (user: User) => {
       const localSnap = stateRef.current;
-      const { workspace, subcollections, existed } = await loadOrInitUserWorkspace(
+      const { workspace, subcollections, existed, userDocEnsured } = await loadOrInitUserWorkspace(
         user,
         toCloudWorkspace(localSnap)
       );
@@ -818,11 +780,19 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return next;
       });
 
+      if (!userDocEnsured) {
+        cloudReadyRef.current = false;
+        setSyncStatus('offline');
+        return;
+      }
+
+      hydratedUidRef.current = user.uid;
+
       // Push any local-only guest notes/tasks created prior to sign-in into subcollections
       if (!existed && user.emailVerified) {
         const localNotes = localSnap.notes.slice(0, 20);
         const localTasks = localSnap.tasks.slice(0, 20);
-        await Promise.all([
+        await Promise.allSettled([
           ...localNotes.map((n) => upsertStudentNoteCloud(user.uid, n, true)),
           ...localTasks.map((tItem) => upsertStudyTaskCloud(user.uid, tItem, true)),
         ]);
@@ -856,27 +826,65 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     refreshDynamicContent().finally(() => setIsLoadingPapers(false));
 
-    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
+    let firebaseSettled = false;
+    let adminTokenSettled = false;
+    const maybeFinishAuthLoad = () => {
+      if (firebaseSettled && adminTokenSettled) {
+        setAuthLoading(false);
+      }
+    };
+
+    let storedAdminToken: string | null = null;
+    try {
+      storedAdminToken = localStorage.getItem(ADMIN_TOKEN_STORAGE_KEY);
+    } catch {
+      storedAdminToken = null;
+    }
+    if (storedAdminToken) {
+      fetch('/api/auth/admin-session', {
+        headers: { Authorization: `Bearer ${storedAdminToken}` },
+      })
+        .then((res) => {
+          if (res.ok) {
+            setAdminPasscodeToken(storedAdminToken);
+          } else {
+            try {
+              localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+            } catch {
+              // ignore storage errors
+            }
+          }
+        })
+        .catch(() => {
+          // Offline fallback: retain stored token optimistically until online validation
+          setAdminPasscodeToken(storedAdminToken);
+        })
+        .finally(() => {
+          adminTokenSettled = true;
+          maybeFinishAuthLoad();
+        });
+    } else {
+      adminTokenSettled = true;
+    }
+
+    const unsubscribeAuth = onIdTokenChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (user) {
         const isAdmin = await checkIsFirebaseAdmin(user.uid);
         const idToken = await user.getIdToken().catch(() => '');
-        setAuthSession({
-          token: idToken,
-          userId: user.uid,
-          email: user.email || '',
-          name: user.displayName || stateRef.current.profile.name || 'Student',
-          role: isAdmin ? 'admin' : 'student',
-        });
-        if (user.emailVerified) {
+        setFirebaseAuthState({ user, idToken, isFirebaseAdmin: isAdmin });
+        if (user.emailVerified && hydratedUidRef.current !== user.uid) {
           await hydrateUserFromFirestore(user).catch(() => setSyncStatus('offline'));
         }
       } else {
+        hydratedUidRef.current = null;
         cloudReadyRef.current = false;
-        setAuthSession(null);
+        clearConfirmedUserDoc();
+        setFirebaseAuthState(null);
         setSyncStatus('idle');
       }
-      setAuthLoading(false);
+      firebaseSettled = true;
+      maybeFinishAuthLoad();
     });
 
     return () => {
@@ -885,6 +893,16 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubscribeAuth();
     };
   }, [refreshDynamicContent, hydrateUserFromFirestore]);
+
+  // Retry cloud hydration when coming back online if initial attempt timed out/was offline
+  useEffect(() => {
+    if (!firebaseUser || !firebaseUser.emailVerified || !isOnline) return;
+    if (hydratedUidRef.current === firebaseUser.uid && cloudReadyRef.current) return;
+    const retryTimer = window.setTimeout(() => {
+      void hydrateUserFromFirestore(firebaseUser).catch(() => setSyncStatus('offline'));
+    }, 3000);
+    return () => window.clearTimeout(retryTimer);
+  }, [firebaseUser, isOnline, syncStatus, hydrateUserFromFirestore]);
 
   // Debounced Firestore sync when authenticated and online
   useEffect(() => {
@@ -902,21 +920,102 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [state, firebaseUser, isOnline, toCloudWorkspace]);
 
   const syncFromCloud = useCallback(async () => {
-    if (!auth.currentUser || !auth.currentUser.emailVerified) return;
-    setSyncStatus('syncing');
-    await hydrateUserFromFirestore(auth.currentUser);
+    if (!auth.currentUser) return;
+    const isAdmin = await checkIsFirebaseAdmin(auth.currentUser.uid);
+    const idToken = await auth.currentUser.getIdToken().catch(() => '');
+    setFirebaseAuthState({ user: auth.currentUser, idToken, isFirebaseAdmin: isAdmin });
+    if (auth.currentUser.emailVerified) {
+      setSyncStatus('syncing');
+      await hydrateUserFromFirestore(auth.currentUser);
+    }
   }, [hydrateUserFromFirestore]);
 
   const signInWithGoogleAccount = useCallback(async () => {
     await signInWithGoogle();
   }, []);
 
+  const unlockAdminWithPasscode = useCallback(async (passcode: string, mode: 'login' | 'bootstrap') => {
+    const endpoint = mode === 'bootstrap' ? '/api/auth/admin-bootstrap' : '/api/auth/admin-login';
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passcode: passcode.trim() }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { token?: string; error?: string };
+    if (!res.ok || !data.token) {
+      throw new Error(data.error || 'Unable to verify administrator passcode.');
+    }
+    try {
+      localStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, data.token);
+    } catch {
+      // ignore storage errors
+    }
+    setAdminPasscodeToken(data.token);
+  }, []);
+
+  const lockAdminSession = useCallback(() => {
+    try {
+      localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setAdminPasscodeToken(null);
+    setAuthSession(null);
+  }, []);
+
   const signOut = useCallback(async () => {
     cloudReadyRef.current = false;
-    await signOutFirebase();
+    hydratedUidRef.current = null;
+    clearConfirmedUserDoc();
+    try {
+      localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setAdminPasscodeToken(null);
+    setFirebaseAuthState(null);
     setAuthSession(null);
+    await signOutFirebase().catch(() => {});
     setSyncStatus('idle');
   }, []);
+
+  const authSession = useMemo<AuthSession | null>(() => {
+    if (authSessionOverride) return authSessionOverride;
+    if (firebaseAuthState?.isFirebaseAdmin) {
+      return {
+        token: firebaseAuthState.idToken,
+        userId: firebaseAuthState.user.uid,
+        email: firebaseAuthState.user.email || '',
+        name: firebaseAuthState.user.displayName || state.profile.name || 'Administrator',
+        role: 'admin',
+        isFirebaseAdmin: true,
+        viaPasscode: false,
+      };
+    }
+    if (adminPasscodeToken) {
+      return {
+        token: adminPasscodeToken,
+        userId: firebaseAuthState?.user.uid || 'admin-root',
+        email: firebaseAuthState?.user.email || 'admin@edubridge.local',
+        name: firebaseAuthState?.user.displayName || 'Administrator',
+        role: 'admin',
+        isFirebaseAdmin: false,
+        viaPasscode: true,
+      };
+    }
+    if (firebaseAuthState) {
+      return {
+        token: firebaseAuthState.idToken,
+        userId: firebaseAuthState.user.uid,
+        email: firebaseAuthState.user.email || '',
+        name: firebaseAuthState.user.displayName || state.profile.name || 'Student',
+        role: 'student',
+        isFirebaseAdmin: false,
+        viaPasscode: false,
+      };
+    }
+    return null;
+  }, [authSessionOverride, firebaseAuthState, adminPasscodeToken, state.profile.name]);
 
   const t = useCallback(
     (key: string) => TRANSLATIONS[state.language]?.[key] ?? TRANSLATIONS.en[key] ?? key,
@@ -1029,7 +1128,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       notes: [newNote, ...prev.notes],
     }));
     if (auth.currentUser?.emailVerified) {
-      void upsertStudentNoteCloud(auth.currentUser.uid, newNote, true);
+      upsertStudentNoteCloud(auth.currentUser.uid, newNote, true).catch(() => setSyncStatus('offline'));
     }
   }, []);
 
@@ -1046,7 +1145,9 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (auth.currentUser?.emailVerified) {
       const target = updatedItem || stateRef.current.notes.find((n) => n.id === id);
       if (target) {
-        void upsertStudentNoteCloud(auth.currentUser.uid, { ...target, ...patch }, false);
+        upsertStudentNoteCloud(auth.currentUser.uid, { ...target, ...patch }, false).catch(() =>
+          setSyncStatus('offline')
+        );
       }
     }
   }, []);
@@ -1057,7 +1158,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       notes: prev.notes.filter((n) => n.id !== id),
     }));
     if (auth.currentUser?.emailVerified) {
-      void deleteStudentNoteCloud(auth.currentUser.uid, id);
+      deleteStudentNoteCloud(auth.currentUser.uid, id).catch(() => setSyncStatus('offline'));
     }
   }, []);
 
@@ -1072,9 +1173,25 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       tasks: [newTask, ...prev.tasks],
     }));
     if (auth.currentUser?.emailVerified) {
-      void upsertStudyTaskCloud(auth.currentUser.uid, newTask, true);
+      upsertStudyTaskCloud(auth.currentUser.uid, newTask, true).catch(() => setSyncStatus('offline'));
     }
   }, []);
+
+  const updateTask = useCallback(
+    (id: string, patch: Partial<Pick<StudyTask, 'title' | 'dueDate' | 'priority' | 'completed' | 'notes' | 'subject'>>) => {
+      const current = stateRef.current.tasks.find((tItem) => tItem.id === id);
+      if (!current) return;
+      const updatedTask: StudyTask = { ...current, ...patch };
+      setState((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((tItem) => (tItem.id === id ? { ...tItem, ...patch } : tItem)),
+      }));
+      if (auth.currentUser?.emailVerified) {
+        upsertStudyTaskCloud(auth.currentUser.uid, updatedTask, false).catch(() => setSyncStatus('offline'));
+      }
+    },
+    []
+  );
 
   const toggleTask = useCallback((id: string) => {
     const current = stateRef.current.tasks.find((tItem) => tItem.id === id);
@@ -1083,7 +1200,9 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       tasks: prev.tasks.map((tItem) => (tItem.id === id ? { ...tItem, completed: !tItem.completed } : tItem)),
     }));
     if (auth.currentUser?.emailVerified && current) {
-      void upsertStudyTaskCloud(auth.currentUser.uid, { ...current, completed: !current.completed }, false);
+      upsertStudyTaskCloud(auth.currentUser.uid, { ...current, completed: !current.completed }, false).catch(() =>
+        setSyncStatus('offline')
+      );
     }
   }, []);
 
@@ -1093,7 +1212,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       tasks: prev.tasks.filter((tItem) => tItem.id !== id),
     }));
     if (auth.currentUser?.emailVerified) {
-      void deleteStudyTaskCloud(auth.currentUser.uid, id);
+      deleteStudyTaskCloud(auth.currentUser.uid, id).catch(() => setSyncStatus('offline'));
     }
   }, []);
 
@@ -1158,8 +1277,8 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ...updated, ...evalRes };
       });
       if (auth.currentUser?.emailVerified) {
-        void createQuizAttemptCloud(auth.currentUser.uid, attemptObj);
-        void createStudySessionCloud(auth.currentUser.uid, sessObj);
+        createQuizAttemptCloud(auth.currentUser.uid, attemptObj).catch(() => setSyncStatus('offline'));
+        createStudySessionCloud(auth.currentUser.uid, sessObj).catch(() => setSyncStatus('offline'));
       }
     },
     [gamificationConfig]
@@ -1213,13 +1332,13 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     });
     if (auth.currentUser?.emailVerified) {
-      void createShortLongAttemptCloud(auth.currentUser.uid, slObj);
-      void createStudySessionCloud(auth.currentUser.uid, sessObj);
+      createShortLongAttemptCloud(auth.currentUser.uid, slObj).catch(() => setSyncStatus('offline'));
+      createStudySessionCloud(auth.currentUser.uid, sessObj).catch(() => setSyncStatus('offline'));
     }
   }, []);
 
   const recordExamSimAttempt = useCallback(
-    (attempt: Omit<ExamSimulationAttempt, 'id' | 'date'>) => {
+    (attempt: Omit<ExamSimulationAttempt, 'id' | 'date'>): string => {
       const today = new Date().toISOString().slice(0, 10);
       const id = `exam-${Date.now()}`;
       const simObj: ExamSimulationAttempt = { ...attempt, id, date: new Date().toISOString() };
@@ -1263,11 +1382,51 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ...updated, ...evalRes };
       });
       if (auth.currentUser?.emailVerified) {
-        void createExamSimulationCloud(auth.currentUser.uid, simObj);
-        void createStudySessionCloud(auth.currentUser.uid, sessObj);
+        createExamSimulationCloud(auth.currentUser.uid, simObj).catch(() => setSyncStatus('offline'));
+        createStudySessionCloud(auth.currentUser.uid, sessObj).catch(() => setSyncStatus('offline'));
       }
+      return id;
     },
     [gamificationConfig]
+  );
+
+  const updateExamSimAttempt = useCallback(
+    (
+      id: string,
+      patch: Partial<
+        Pick<
+          ExamSimulationAttempt,
+          | 'obtainedMarks'
+          | 'percentage'
+          | 'weakChapters'
+          | 'missedTopics'
+          | 'grade'
+          | 'passed'
+          | 'mcqObtainedMarks'
+          | 'writtenObtainedMarks'
+          | 'writtenCheckedCount'
+          | 'isEstimatedScore'
+        >
+      >
+    ) => {
+      setState((prev) => ({
+        ...prev,
+        examSimAttempts: prev.examSimAttempts.map((sim) => (sim.id === id ? { ...sim, ...patch } : sim)),
+      }));
+      if (auth.currentUser?.emailVerified) {
+        updateExamSimulationCloud(auth.currentUser.uid, id, {
+          obtainedMarks: patch.obtainedMarks,
+          percentage: patch.percentage,
+          weakChapters: patch.weakChapters,
+          writtenObtainedMarks: patch.writtenObtainedMarks,
+          writtenCheckedCount: patch.writtenCheckedCount,
+          grade: patch.grade,
+          passed: patch.passed,
+          isEstimatedScore: patch.isEstimatedScore,
+        }).catch(() => setSyncStatus('offline'));
+      }
+    },
+    []
   );
 
   const completeDailyChallenge = useCallback(
@@ -1328,7 +1487,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { ...updated, ...evalRes };
       });
       if (auth.currentUser?.emailVerified) {
-        void createStudySessionCloud(auth.currentUser.uid, sessObj);
+        createStudySessionCloud(auth.currentUser.uid, sessObj).catch(() => setSyncStatus('offline'));
       }
     },
     [gamificationConfig]
@@ -1346,7 +1505,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       studySessions: [...prev.studySessions, sessObj],
     }));
     if (auth.currentUser?.emailVerified) {
-      void createStudySessionCloud(auth.currentUser.uid, sessObj);
+      createStudySessionCloud(auth.currentUser.uid, sessObj).catch(() => setSyncStatus('offline'));
     }
   }, []);
 
@@ -1593,6 +1752,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     allChapters,
     allTextbooks,
     allPapers,
+    uploadedNotes: serverUploadedNotes,
     allMcqs,
     adminNotes,
     allSolvedQa,
@@ -1616,11 +1776,13 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updateNote,
     deleteNote,
     addTask,
+    updateTask,
     toggleTask,
     deleteTask,
     recordQuizAttempt,
     recordShortLongAttempt,
     recordExamSimAttempt,
+    updateExamSimAttempt,
     completeDailyChallenge,
     logStudySession,
     toggleChapterCompleted,
@@ -1632,6 +1794,8 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     resetDemoData,
     setAuthSession,
     signInWithGoogleAccount,
+    unlockAdminWithPasscode,
+    lockAdminSession,
     signOut,
     syncFromCloud,
     refreshDynamicContent,

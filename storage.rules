@@ -1,0 +1,38 @@
+rules_version = '2';
+
+// Firebase Storage Security Rules for EduBridge Pakistan
+// Ready to deploy once Firebase Storage (Blaze plan) is enabled in Firebase Console.
+// Restricts PDF uploads/deletes to verified Administrators stored in Firestore /admins/{uid},
+// enforces authentic PDF content-type and <= 500 MB file size, and allows public read of published PDFs.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidPdfUpload() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 500 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+    }
+
+    match /edubridge/{folder}/{fileName} {
+      allow read: if folder in ['textbooks', 'notes', 'past-papers'];
+      allow create, update: if isAdmin()
+        && folder in ['textbooks', 'notes', 'past-papers']
+        && isValidPdfUpload();
+      allow delete: if isAdmin()
+        && folder in ['textbooks', 'notes', 'past-papers'];
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

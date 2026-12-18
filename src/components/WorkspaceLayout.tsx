@@ -24,10 +24,12 @@ import {
   Shield,
   Sparkles,
   Sun,
+  Upload,
   X,
 } from 'lucide-react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useEdu } from '../context/EduContext';
+import { useUploads } from '../context/UploadContext';
 import { FORMULAS } from '../data/formulas';
 
 interface NavItem {
@@ -36,24 +38,51 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { to: '/app', labelKey: 'dashboard', icon: LayoutDashboard },
-  { to: '/app/textbooks', labelKey: 'textbooks', icon: BookMarked },
-  { to: '/app/subjects', labelKey: 'subjects', icon: GraduationCap },
-  { to: '/app/papers', labelKey: 'pastPapers', icon: FileText },
-  { to: '/app/saved', labelKey: 'savedPapers', icon: Bookmark },
-  { to: '/app/tests', labelKey: 'practiceTests', icon: ClipboardCheck },
-  { to: '/app/qa', labelKey: 'solvedQa', icon: BookOpen },
-  { to: '/app/diagrams', labelKey: 'diagrams', icon: Atom },
-  { to: '/app/intelligence', labelKey: 'intelligence', icon: BarChart3 },
-  { to: '/app/notes', labelKey: 'notes', icon: NotebookPen },
-  { to: '/app/assistant', labelKey: 'aiAssistant', icon: Sparkles },
-  { to: '/app/planner', labelKey: 'planner', icon: CalendarCheck },
-  { to: '/app/formulas', labelKey: 'formulas', icon: Calculator },
-  { to: '/app/progress', labelKey: 'studyProgress', icon: CheckCircle2 },
-  { to: '/app/about', labelKey: 'about', icon: Info },
-  { to: '/app/profile', labelKey: 'profile', icon: Settings },
+interface NavGroup {
+  title: string;
+  items: NavItem[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    title: 'Learn',
+    items: [
+      { to: '/app', labelKey: 'dashboard', icon: LayoutDashboard },
+      { to: '/app/subjects', labelKey: 'subjects', icon: GraduationCap },
+      { to: '/app/textbooks', labelKey: 'textbooks', icon: BookMarked },
+      { to: '/app/notes', labelKey: 'notes', icon: NotebookPen },
+      { to: '/app/qa', labelKey: 'solvedQa', icon: BookOpen },
+    ],
+  },
+  {
+    title: 'Practice',
+    items: [
+      { to: '/app/papers', labelKey: 'pastPapers', icon: FileText },
+      { to: '/app/tests', labelKey: 'practiceTests', icon: ClipboardCheck },
+      { to: '/app/intelligence', labelKey: 'intelligence', icon: BarChart3 },
+      { to: '/app/diagrams', labelKey: 'diagrams', icon: Atom },
+      { to: '/app/formulas', labelKey: 'formulas', icon: Calculator },
+    ],
+  },
+  {
+    title: 'Tools',
+    items: [
+      { to: '/app/assistant', labelKey: 'aiAssistant', icon: Sparkles },
+      { to: '/app/planner', labelKey: 'planner', icon: CalendarCheck },
+      { to: '/app/progress', labelKey: 'studyProgress', icon: CheckCircle2 },
+    ],
+  },
+  {
+    title: 'Account',
+    items: [
+      { to: '/app/saved', labelKey: 'savedPapers', icon: Bookmark },
+      { to: '/app/profile', labelKey: 'profile', icon: Settings },
+      { to: '/app/about', labelKey: 'about', icon: Info },
+    ],
+  },
 ];
+
+const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
 export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const {
@@ -69,10 +98,12 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
     markAllNotificationsRead,
     allPapers,
     allTextbooks,
+    uploadedNotes,
     allMcqs,
     allSolvedQa,
     notes,
   } = useEdu();
+  const { jobStats } = useUploads();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -81,19 +112,50 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
   const location = useLocation();
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const activeUploadQueueCount = jobStats.processing + jobStats.failed;
+  const isAdmin = authSession?.role === 'admin';
 
   const searchResults = useMemo(() => {
     const q = globalQuery.trim().toLowerCase();
     if (q.length < 2) return [];
     const results: Array<{ title: string; category: string; path: string }> = [];
     allTextbooks
-      .filter((tb) => tb.title.toLowerCase().includes(q) || tb.chaptersList.some((c) => c.toLowerCase().includes(q)))
+      .filter(
+        (tb) =>
+          tb.title.toLowerCase().includes(q) ||
+          tb.chaptersList.some((c) => c.toLowerCase().includes(q)) ||
+          (tb.extractedSnippet || '').toLowerCase().includes(q) ||
+          (tb.extractedText || '').toLowerCase().includes(q)
+      )
       .slice(0, 3)
       .forEach((tb) => results.push({ title: tb.title, category: t('textbooks'), path: '/app/textbooks' }));
     allPapers
-      .filter((p) => p.title.toLowerCase().includes(q) || p.board.toLowerCase().includes(q))
+      .filter(
+        (p) =>
+          p.title.toLowerCase().includes(q) ||
+          p.board.toLowerCase().includes(q) ||
+          (p.extractedSnippet || '').toLowerCase().includes(q) ||
+          (p.extractedText || '').toLowerCase().includes(q)
+      )
       .slice(0, 2)
       .forEach((p) => results.push({ title: p.title, category: t('pastPapers'), path: '/app/papers' }));
+    uploadedNotes
+      .filter(
+        (un) =>
+          un.title.toLowerCase().includes(q) ||
+          un.chapter.toLowerCase().includes(q) ||
+          un.board.toLowerCase().includes(q) ||
+          (un.extractedSnippet || '').toLowerCase().includes(q) ||
+          (un.extractedText || '').toLowerCase().includes(q)
+      )
+      .slice(0, 2)
+      .forEach((un) =>
+        results.push({
+          title: un.title,
+          category: t('notes'),
+          path: `/app/notes?note=${encodeURIComponent(un.id)}`,
+        })
+      );
     allSolvedQa
       .filter((s) => s.question.toLowerCase().includes(q))
       .slice(0, 2)
@@ -110,7 +172,7 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
       .slice(0, 2)
       .forEach((m) => results.push({ title: m.topic, category: t('practiceTests'), path: '/app/tests' }));
     return results.slice(0, 8);
-  }, [globalQuery, allTextbooks, allPapers, allSolvedQa, allMcqs, notes, t]);
+  }, [globalQuery, allTextbooks, allPapers, uploadedNotes, allSolvedQa, allMcqs, notes, t]);
 
   const currentTitle = useMemo(() => {
     const matched = NAV_ITEMS.find((item) => item.to === location.pathname);
@@ -186,43 +248,83 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-0.5" aria-label="Workspace navigation">
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          return (
+      <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-3" aria-label="Workspace navigation">
+        {NAV_GROUPS.map((group) => (
+          <div key={group.title} className="space-y-0.5">
+            <p className="px-3 pt-1 pb-1 text-[11px] font-semibold tracking-wide text-[#A8B7CA]/75">
+              {group.title}
+            </p>
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const isAiLink = item.to === '/app/assistant';
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.to === '/app'}
+                  onClick={() => setMobileOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                      isActive
+                        ? isAiLink
+                          ? 'bg-[#8B5CF6] text-white font-semibold shadow-sm'
+                          : 'bg-[#28C7F7] text-[#07111F] font-bold shadow-sm'
+                        : 'text-[#A8B7CA] hover:bg-[#12243A] hover:text-[#F8FAFC]'
+                    }`
+                  }
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{t(item.labelKey)}</span>
+                </NavLink>
+              );
+            })}
+          </div>
+        ))}
+
+        {isAdmin && (
+          <div className="space-y-0.5 border-t border-[#1E3554] pt-2.5">
+            <p className="px-3 pb-1 text-[11px] font-semibold tracking-wide text-[#A8B7CA]/75">
+              Admin
+            </p>
             <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/app'}
+              to="/app/admin"
+              end
               onClick={() => setMobileOpen(false)}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
-                  isActive
-                    ? 'bg-[#28C7F7] text-[#07111F] font-bold shadow-sm'
+                `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                  isActive && !location.search.includes('tab=pdf-uploads')
+                    ? 'bg-[#28C7F7] text-[#07111F] font-bold'
                     : 'text-[#A8B7CA] hover:bg-[#12243A] hover:text-[#F8FAFC]'
                 }`
               }
             >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t(item.labelKey)}</span>
+              <Shield className="h-4 w-4 shrink-0" />
+              <span className="truncate">{t('adminConsole')}</span>
             </NavLink>
-          );
-        })}
 
-        <NavLink
-          to="/app/admin"
-          onClick={() => setMobileOpen(false)}
-          className={({ isActive }) =>
-            `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap mt-2 border-t border-[#1E3554] pt-3 ${
-              isActive
-                ? 'bg-[#28C7F7] text-[#07111F] font-bold'
-                : 'text-[#A8B7CA] hover:bg-[#12243A] hover:text-[#F8FAFC]'
-            }`
-          }
-        >
-          <Shield className="h-4 w-4 shrink-0" />
-          <span className="truncate">{t('adminConsole')}</span>
-        </NavLink>
+            <NavLink
+              to="/app/admin?tab=pdf-uploads"
+              onClick={() => setMobileOpen(false)}
+              className={() =>
+                `flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                  location.pathname === '/app/admin' && location.search.includes('tab=pdf-uploads')
+                    ? 'bg-[#28C7F7] text-[#07111F] font-bold'
+                    : 'text-[#A8B7CA] hover:bg-[#12243A] hover:text-[#F8FAFC]'
+                }`
+              }
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <Upload className="h-4 w-4 shrink-0" />
+                <span className="truncate">PDF Uploads</span>
+              </span>
+              {activeUploadQueueCount > 0 && (
+                <span className="font-mono text-xs font-bold text-[#28C7F7] tabular-nums">
+                  {activeUploadQueueCount}
+                </span>
+              )}
+            </NavLink>
+          </div>
+        )}
       </nav>
 
       <div className="border-t border-[#1E3554] p-3 space-y-2">

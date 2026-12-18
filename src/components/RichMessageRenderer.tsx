@@ -53,7 +53,7 @@ function cleanMathText(expr: string): string {
 
 function renderReadableMathNodes(expr: string, keyPrefix: string): React.ReactNode {
   const cleaned = cleanMathText(expr);
-  const subSupRegex = /(\^\{[^}]+\}|_\{[^}]+\}|\^[A-Za-z0-9+\-]+|_[A-Za-z0-9+\-]+)/g;
+  const subSupRegex = /(\^\{[^}]+\}|_\{[^}]+\}|\^[A-Za-z0-9+-]+|_[A-Za-z0-9+-]+)/g;
   const nodes: React.ReactNode[] = [];
   let last = 0;
   let match: RegExpExecArray | null;

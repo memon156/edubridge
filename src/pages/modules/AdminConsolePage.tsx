@@ -5,10 +5,15 @@ import {
   Atom,
   Award,
   BookOpen,
+  CalendarClock,
   CheckCircle2,
   ClipboardList,
+  Eye,
+  EyeOff,
   FileText,
+  KeyRound,
   Layers,
+  Lock,
   LogIn,
   Plus,
   RefreshCw,
@@ -18,6 +23,10 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { AdminPdfUploadQueuePanel } from '../../components/AdminPdfUploadQueuePanel';
+import { AdminExamBuilderPanel } from '../../components/admin/AdminExamBuilderPanel';
+import { AdminQuestionBankPanel } from '../../components/admin/AdminQuestionBankPanel';
 import { useEdu, type DiagramNoteItem, type GamificationConfigState } from '../../context/EduContext';
 import { useUploads } from '../../context/UploadContext';
 import {
@@ -78,15 +87,18 @@ interface AdminOverview {
   adminSettings?: {
     platformAnnouncement: string;
     allowStudentUploads: boolean;
+    maxAiRequestsPerMinute?: number;
     maintenanceNotice: string;
   };
 }
 
 type AdminTab =
   | 'overview'
+  | 'pdf-uploads'
   | 'curriculum'
   | 'notes-qa'
   | 'quizzes'
+  | 'exams'
   | 'resources'
   | 'gamification'
   | 'settings';
@@ -95,10 +107,11 @@ const WORKFLOW_STATUSES: ContentStatus[] = ['draft', 'under-review', 'verified',
 
 export const AdminConsolePage: React.FC = () => {
   const {
-    t,
     authLoading,
     authSession,
     signInWithGoogleAccount,
+    unlockAdminWithPasscode,
+    lockAdminSession,
     syncFromCloud,
     allSubjects,
     allChapters,
@@ -111,14 +124,71 @@ export const AdminConsolePage: React.FC = () => {
     gamificationConfig,
     refreshDynamicContent,
   } = useEdu();
-  const { uploads, lastCompletedUpload, startAdminTextbookUpload, startPaperUpload, cancelUpload } = useUploads();
+  const { uploads, jobStats, lastCompletedUpload, startAdminTextbookUpload, startPaperUpload, cancelUpload } = useUploads();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [error, setError] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [loadingOverview, setLoadingOverview] = useState(false);
   const [overview, setOverview] = useState<AdminOverview | null>(null);
-  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [adminStatusInfo, setAdminStatusInfo] = useState<{ configured: boolean; usesEnvPasscode: boolean } | null>(null);
+  const [passcodeInput, setPasscodeInput] = useState('');
+  const [confirmPasscodeInput, setConfirmPasscodeInput] = useState('');
+  const [showPasscode, setShowPasscode] = useState(false);
+  const [passcodeBusy, setPasscodeBusy] = useState(false);
+  const [passcodeErr, setPasscodeErr] = useState('');
+  const initialTabParam = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState<AdminTab>(
+    initialTabParam === 'pdf-uploads' ||
+      initialTabParam === 'curriculum' ||
+      initialTabParam === 'notes-qa' ||
+      initialTabParam === 'quizzes' ||
+      initialTabParam === 'exams' ||
+      initialTabParam === 'resources' ||
+      initialTabParam === 'gamification' ||
+      initialTabParam === 'settings'
+      ? initialTabParam
+      : 'overview'
+  );
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (
+      tabParam === 'overview' ||
+      tabParam === 'pdf-uploads' ||
+      tabParam === 'curriculum' ||
+      tabParam === 'notes-qa' ||
+      tabParam === 'quizzes' ||
+      tabParam === 'exams' ||
+      tabParam === 'resources' ||
+      tabParam === 'gamification' ||
+      tabParam === 'settings'
+    ) {
+      setActiveTab(tabParam);
+    } else if (!tabParam) {
+      setActiveTab('overview');
+    }
+  }, [searchParams]);
 
   const isAdminUser = authSession?.role === 'admin';
+  const hasFirestoreAdmin = Boolean(authSession?.isFirebaseAdmin);
+
+  useEffect(() => {
+    if (isAdminUser) return;
+    let active = true;
+    fetch('/api/auth/admin-status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { configured?: boolean; usesEnvPasscode?: boolean } | null) => {
+        if (!active || !data) return;
+        setAdminStatusInfo({
+          configured: Boolean(data.configured),
+          usesEnvPasscode: Boolean(data.usesEnvPasscode),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAdminUser]);
 
   // Curriculum: Subject, Chapter, Textbook
   const [subjName, setSubjName] = useState('');
@@ -141,6 +211,7 @@ export const AdminConsolePage: React.FC = () => {
   const [tbLang, setTbLang] = useState<MediumLanguage>('English');
   const [tbEdition, setTbEdition] = useState('STBB Official Syllabus');
   const [tbDesc, setTbDesc] = useState('');
+  const [tbOfficialUrl, setTbOfficialUrl] = useState('');
   const [tbChaptersRaw, setTbChaptersRaw] = useState('');
   const [tbPdfFile, setTbPdfFile] = useState<File | null>(null);
   const [tbJobId, setTbJobId] = useState<string | null>(null);
@@ -159,6 +230,17 @@ export const AdminConsolePage: React.FC = () => {
   const [apUrl, setApUrl] = useState('');
   const [apDesc, setApDesc] = useState('');
   const [apJobId, setApJobId] = useState<string | null>(null);
+  const [paperModFilter, setPaperModFilter] = useState<'all' | ContentStatus>('all');
+  const [batchModerating, setBatchModerating] = useState(false);
+
+  // Bulk Past Paper Multi-PDF queue state
+  const [bulkFiles, setBulkFiles] = useState<Array<{ file: File; title: string; year: number }>>([]);
+  const [bulkClass, setBulkClass] = useState<ClassLevel>('10');
+  const [bulkSubj, setBulkSubj] = useState<SubjectId>('biology');
+  const [bulkBoard, setBulkBoard] = useState<BoardName>('BISE Hyderabad');
+  const [bulkType, setBulkType] = useState<PaperExamType>('Annual Past Paper');
+  const [bulkVerif, setBulkVerif] = useState<PaperVerificationStatus>('verified-official');
+  const [bulkLang, setBulkLang] = useState<MediumLanguage>('English');
 
   // 12-Part Structured Note & Short/Long Q&A
   const [noteTitle, setNoteTitle] = useState('');
@@ -190,17 +272,6 @@ export const AdminConsolePage: React.FC = () => {
   const [qaTip, setQaTip] = useState('');
   const [qaStatus, setQaStatus] = useState<ContentStatus>('published');
 
-  // MCQ builder state
-  const [mcqClass, setMcqClass] = useState<ClassLevel>('10');
-  const [mcqSubject, setMcqSubject] = useState<SubjectId>('biology');
-  const [mcqTopic, setMcqTopic] = useState('');
-  const [mcqQuestion, setMcqQuestion] = useState('');
-  const [mcqOpts, setMcqOpts] = useState<[string, string, string, string]>(['', '', '', '']);
-  const [mcqCorrect, setMcqCorrect] = useState(0);
-  const [mcqExplain, setMcqExplain] = useState('');
-  const [mcqDiagramId, setMcqDiagramId] = useState('');
-  const [mcqStatus, setMcqStatus] = useState<ContentStatus>('published');
-
   // Daily Challenge override state
   const today = new Date().toISOString().slice(0, 10);
   const [dcTitle, setDcTitle] = useState('');
@@ -223,76 +294,128 @@ export const AdminConsolePage: React.FC = () => {
   const [announcement, setAnnouncement] = useState('');
   const [maintenanceNotice, setMaintenanceNotice] = useState('');
   const [allowUploads, setAllowUploads] = useState(true);
+  const [maxAiPerMin, setMaxAiPerMin] = useState(25);
 
   const tbJob = tbJobId ? uploads.find((u) => u.id === tbJobId) || null : null;
   const tbUploading = tbJob?.phase === 'uploading' || tbJob?.phase === 'finalizing';
   const apJob = apJobId ? uploads.find((u) => u.id === apJobId) || null : null;
   const apUploading = apJob?.phase === 'uploading' || apJob?.phase === 'finalizing';
 
+  async function adminApiRequest(url: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: unknown) {
+    const res = await fetch(url, {
+      method,
+      credentials: 'include',
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(authSession?.token ? { Authorization: `Bearer ${authSession.token}` } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error((data as { error?: string }).error || `Admin request failed (${res.status}).`);
+    }
+    return data;
+  }
+
   async function fetchOverview() {
     if (!isAdminUser) return;
     setLoadingOverview(true);
     try {
-      const { users, contactMessages, dyn } = await fetchAdminOverviewFirestore();
-      const mergedGam: GamificationConfigState = {
-        ...gamificationConfig,
-        ...(typeof dyn.platformSettings?.xpPerChapter === 'number'
-          ? { xpPerChapter: dyn.platformSettings.xpPerChapter }
-          : {}),
-        ...(typeof dyn.platformSettings?.xpPerQuizCorrect === 'number'
-          ? { xpPerQuizCorrect: dyn.platformSettings.xpPerQuizCorrect }
-          : {}),
-        ...(typeof dyn.platformSettings?.xpPerDailyCorrect === 'number'
-          ? { xpPerDailyCorrect: dyn.platformSettings.xpPerDailyCorrect }
-          : {}),
-        ...(Array.isArray(dyn.platformSettings?.achievementRules)
-          ? { achievementRules: dyn.platformSettings.achievementRules as GamificationConfigState['achievementRules'] }
-          : {}),
-      };
-      const built: AdminOverview = {
-        totalUsers: users.length,
-        customPaperCount: dyn.papers.length,
-        contactMessageCount: contactMessages.length,
-        users,
-        customPapers: dyn.papers,
-        contactMessages,
-        adminMcqs: dyn.adminMcqs,
-        customSubjects: dyn.customSubjects,
-        customChapters: dyn.customChapters,
-        textbooks: dyn.textbooks,
-        adminNotes: dyn.adminNotes,
-        shortLongQuestions: dyn.shortLongQuestions,
-        adminDiagrams: dyn.adminDiagrams,
-        dailyChallengeOverrides: dyn.dailyChallengeOverrides,
-        gamificationConfig: mergedGam,
-        chapterResources: dyn.chapterResources,
-        diagramNotes: dyn.diagramNotes,
-        studentActivity: {
-          totalQuizResults: 0,
-          totalSavedNotes: 0,
-          activeLearners: users.length,
-          totalStudyMinutes: 0,
-          totalConversations: 0,
-        },
-        adminSettings: dyn.platformSettings
-          ? {
-              platformAnnouncement: dyn.platformSettings.platformAnnouncement,
-              allowStudentUploads: dyn.platformSettings.allowStudentUploads,
-              maintenanceNotice: dyn.platformSettings.maintenanceNotice,
-            }
-          : { platformAnnouncement: '', allowStudentUploads: true, maintenanceNotice: '' },
-      };
-      setOverview(built);
-      setGamConfig(mergedGam);
-      if (built.adminSettings) {
-        setAnnouncement(built.adminSettings.platformAnnouncement || '');
-        setMaintenanceNotice(built.adminSettings.maintenanceNotice || '');
-        setAllowUploads(Boolean(built.adminSettings.allowStudentUploads));
-      }
-      const todayOv = dyn.dailyChallengeOverrides?.[today];
-      if (todayOv) {
-        setDcTitle(todayOv.title || '');
-        setDcSelectedIds(todayOv.questionIds || []);
+      if (hasFirestoreAdmin) {
+        const [{ users, contactMessages, dyn, studentActivity }, metricsRes] = await Promise.all([
+          fetchAdminOverviewFirestore(),
+          authSession?.token
+            ? fetch('/api/admin/metrics', {
+                headers: { Authorization: `Bearer ${authSession.token}` },
+              })
+                .then((r) => (r.ok ? r.json() : null))
+                .catch(() => null)
+            : Promise.resolve(null),
+        ]);
+        const mergedGam: GamificationConfigState = {
+          ...gamificationConfig,
+          ...(typeof dyn.platformSettings?.xpPerChapter === 'number'
+            ? { xpPerChapter: dyn.platformSettings.xpPerChapter }
+            : {}),
+          ...(typeof dyn.platformSettings?.xpPerQuizCorrect === 'number'
+            ? { xpPerQuizCorrect: dyn.platformSettings.xpPerQuizCorrect }
+            : {}),
+          ...(typeof dyn.platformSettings?.xpPerDailyCorrect === 'number'
+            ? { xpPerDailyCorrect: dyn.platformSettings.xpPerDailyCorrect }
+            : {}),
+          ...(Array.isArray(dyn.platformSettings?.achievementRules)
+            ? { achievementRules: dyn.platformSettings.achievementRules as GamificationConfigState['achievementRules'] }
+            : {}),
+        };
+        const built: AdminOverview = {
+          totalUsers: users.length,
+          customPaperCount: dyn.papers.length,
+          contactMessageCount: contactMessages.length,
+          users,
+          customPapers: dyn.papers,
+          contactMessages,
+          adminMcqs: dyn.adminMcqs,
+          customSubjects: dyn.customSubjects,
+          customChapters: dyn.customChapters,
+          textbooks: dyn.textbooks,
+          adminNotes: dyn.adminNotes,
+          shortLongQuestions: dyn.shortLongQuestions,
+          adminDiagrams: dyn.adminDiagrams,
+          dailyChallengeOverrides: dyn.dailyChallengeOverrides,
+          gamificationConfig: mergedGam,
+          chapterResources: dyn.chapterResources,
+          diagramNotes: dyn.diagramNotes,
+          aiUsage: metricsRes?.aiUsage,
+          systemErrors: Array.isArray(metricsRes?.systemErrors) ? metricsRes.systemErrors : [],
+          studentActivity: studentActivity || {
+            totalQuizResults: 0,
+            totalSavedNotes: 0,
+            activeLearners: users.length,
+            totalStudyMinutes: 0,
+            totalConversations: 0,
+          },
+          adminSettings: dyn.platformSettings
+            ? {
+                platformAnnouncement: dyn.platformSettings.platformAnnouncement,
+                allowStudentUploads: dyn.platformSettings.allowStudentUploads,
+                maintenanceNotice: dyn.platformSettings.maintenanceNotice,
+              }
+            : { platformAnnouncement: '', allowStudentUploads: true, maintenanceNotice: '' },
+        };
+        setOverview(built);
+        setGamConfig(mergedGam);
+        if (built.adminSettings) {
+          setAnnouncement(built.adminSettings.platformAnnouncement || '');
+          setMaintenanceNotice(built.adminSettings.maintenanceNotice || '');
+          setAllowUploads(Boolean(built.adminSettings.allowStudentUploads));
+        }
+        const todayOv = dyn.dailyChallengeOverrides?.[today];
+        if (todayOv) {
+          setDcTitle(todayOv.title || '');
+          setDcSelectedIds(todayOv.questionIds || []);
+        }
+      } else {
+        const serverOverview = (await adminApiRequest('/api/admin/overview', 'GET')) as AdminOverview;
+        const mergedGam: GamificationConfigState = {
+          ...gamificationConfig,
+          ...(serverOverview.gamificationConfig || {}),
+        };
+        setOverview({ ...serverOverview, gamificationConfig: mergedGam });
+        setGamConfig(mergedGam);
+        if (serverOverview.adminSettings) {
+          setAnnouncement(serverOverview.adminSettings.platformAnnouncement || '');
+          setMaintenanceNotice(serverOverview.adminSettings.maintenanceNotice || '');
+          setAllowUploads(Boolean(serverOverview.adminSettings.allowStudentUploads));
+          if (typeof serverOverview.adminSettings.maxAiRequestsPerMinute === 'number') {
+            setMaxAiPerMin(serverOverview.adminSettings.maxAiRequestsPerMinute);
+          }
+        }
+        const todayOv = serverOverview.dailyChallengeOverrides?.[today];
+        if (todayOv) {
+          setDcTitle(todayOv.title || '');
+          setDcSelectedIds(todayOv.questionIds || []);
+        }
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unable to load admin overview.');
@@ -325,6 +448,7 @@ export const AdminConsolePage: React.FC = () => {
     if (tbJob.phase === 'completed') {
       setTbTitle('');
       setTbDesc('');
+      setTbOfficialUrl('');
       setTbChaptersRaw('');
       setTbPdfFile(null);
       setTbJobId(null);
@@ -350,6 +474,32 @@ export const AdminConsolePage: React.FC = () => {
     }
   }, [apJob]);
 
+  async function handlePasscodeSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (passcodeBusy) return;
+    setPasscodeErr('');
+    const isSetupMode = adminStatusInfo ? !adminStatusInfo.configured : false;
+    if (passcodeInput.trim().length < 6) {
+      setPasscodeErr('Administrator passcode must be at least 6 characters.');
+      return;
+    }
+    if (isSetupMode && passcodeInput.trim() !== confirmPasscodeInput.trim()) {
+      setPasscodeErr('Passcodes do not match. Please enter the same passcode twice.');
+      return;
+    }
+    setPasscodeBusy(true);
+    try {
+      await unlockAdminWithPasscode(passcodeInput.trim(), isSetupMode ? 'bootstrap' : 'login');
+      setPasscodeInput('');
+      setConfirmPasscodeInput('');
+      flash(isSetupMode ? 'Administrator passcode configured and unlocked.' : 'Admin Console unlocked.');
+    } catch (err: unknown) {
+      setPasscodeErr(err instanceof Error ? err.message : 'Unable to unlock Admin Console.');
+    } finally {
+      setPasscodeBusy(false);
+    }
+  }
+
   async function handleGoogleAdminSignIn() {
     setError('');
     try {
@@ -367,10 +517,18 @@ export const AdminConsolePage: React.FC = () => {
   async function verifyPaper(id: string, verificationStatus: string, contentStatus?: ContentStatus) {
     if (!isAdminUser) return;
     try {
-      await adminUpdateDocFields('papers', id, {
-        verificationStatus,
-        ...(contentStatus ? { contentStatus } : {}),
-      });
+      await Promise.all([
+        adminApiRequest(`/api/admin/papers/${encodeURIComponent(id)}/verify`, 'PATCH', {
+          verificationStatus,
+          ...(contentStatus ? { contentStatus } : {}),
+        }).catch(() => null),
+        hasFirestoreAdmin
+          ? adminUpdateDocFields('papers', id, {
+              verificationStatus,
+              ...(contentStatus ? { contentStatus } : {}),
+            })
+          : Promise.resolve(),
+      ]);
       await Promise.all([fetchOverview(), refreshDynamicContent()]);
       flash('Paper status updated.');
     } catch (err: unknown) {
@@ -380,7 +538,10 @@ export const AdminConsolePage: React.FC = () => {
 
   async function deletePaper(id: string) {
     if (!isAdminUser) return;
-    await adminDeleteCuratedDoc('papers', id);
+    await Promise.all([
+      adminApiRequest(`/api/admin/papers/${encodeURIComponent(id)}`, 'DELETE').catch(() => null),
+      hasFirestoreAdmin ? adminDeleteCuratedDoc('papers', id) : Promise.resolve(),
+    ]);
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Paper deleted.');
   }
@@ -390,14 +551,18 @@ export const AdminConsolePage: React.FC = () => {
     if (!isAdminUser) return;
     const classLevels: ClassLevel[] = subjClasses === 'both' ? ['9', '10'] : [subjClasses];
     const id = `subj-${subjName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32)}-${Date.now().toString(36)}`;
-    await adminUpsertCuratedDoc('customSubjects', id, {
+    const payload = {
       name: subjName.trim(),
       nameUr: (subjNameUr || subjName).trim(),
       code: (subjCode || subjName.slice(0, 4)).toUpperCase(),
       category: subjCat,
       classLevels,
-      contentStatus: 'published',
-    });
+      contentStatus: 'published' as ContentStatus,
+    };
+    await Promise.all([
+      adminApiRequest('/api/admin/subjects', 'POST', payload).catch(() => null),
+      hasFirestoreAdmin ? adminUpsertCuratedDoc('customSubjects', id, payload) : Promise.resolve(),
+    ]);
     setSubjName('');
     setSubjNameUr('');
     setSubjCode('');
@@ -407,7 +572,10 @@ export const AdminConsolePage: React.FC = () => {
 
   async function handleDeleteSubject(id: string) {
     if (!isAdminUser) return;
-    await adminDeleteCuratedDoc('customSubjects', id);
+    await Promise.all([
+      adminApiRequest(`/api/admin/subjects/${encodeURIComponent(id)}`, 'DELETE').catch(() => null),
+      hasFirestoreAdmin ? adminDeleteCuratedDoc('customSubjects', id) : Promise.resolve(),
+    ]);
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Subject removed.');
   }
@@ -416,7 +584,7 @@ export const AdminConsolePage: React.FC = () => {
     e.preventDefault();
     if (!isAdminUser) return;
     const id = `${chapSubj}-${chapClass}-ch${chapNum}-${Date.now().toString(36)}`;
-    await adminUpsertCuratedDoc('customChapters', id, {
+    const payload = {
       number: chapNum,
       classLevel: chapClass,
       subject: chapSubj,
@@ -426,7 +594,11 @@ export const AdminConsolePage: React.FC = () => {
       keyTerms: [],
       learningObjectives: [],
       contentStatus: chapStatus,
-    });
+    };
+    await Promise.all([
+      adminApiRequest('/api/admin/chapters', 'POST', payload).catch(() => null),
+      hasFirestoreAdmin ? adminUpsertCuratedDoc('customChapters', id, payload) : Promise.resolve(),
+    ]);
     setChapTitle('');
     setChapTitleUr('');
     setChapSummary('');
@@ -436,14 +608,20 @@ export const AdminConsolePage: React.FC = () => {
 
   async function handleChapterStatus(id: string, contentStatus: ContentStatus) {
     if (!isAdminUser) return;
-    await adminUpdateDocFields('customChapters', id, { contentStatus });
+    await Promise.all([
+      adminApiRequest(`/api/admin/chapters/${encodeURIComponent(id)}/status`, 'PATCH', { contentStatus }).catch(() => null),
+      hasFirestoreAdmin ? adminUpdateDocFields('customChapters', id, { contentStatus }) : Promise.resolve(),
+    ]);
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Chapter workflow status updated.');
   }
 
   async function handleDeleteChapter(id: string) {
     if (!isAdminUser) return;
-    await adminDeleteCuratedDoc('customChapters', id);
+    await Promise.all([
+      adminApiRequest(`/api/admin/chapters/${encodeURIComponent(id)}`, 'DELETE').catch(() => null),
+      hasFirestoreAdmin ? adminDeleteCuratedDoc('customChapters', id) : Promise.resolve(),
+    ]);
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Chapter deleted.');
   }
@@ -473,6 +651,7 @@ export const AdminConsolePage: React.FC = () => {
       language: tbLang,
       edition: tbEdition,
       description: tbDesc,
+      officialPortalUrl: tbOfficialUrl.trim() || undefined,
       chaptersList: tbChaptersRaw
         .split('\n')
         .map((x) => x.trim())
@@ -528,16 +707,101 @@ export const AdminConsolePage: React.FC = () => {
     setApJobId(jobId);
   }
 
+  function handleSelectBulkPapers(e: React.ChangeEvent<HTMLInputElement>) {
+    const fileList = Array.from(e.target.files || []);
+    if (fileList.length === 0) return;
+    const valid: Array<{ file: File; title: string; year: number }> = [];
+    for (const file of fileList) {
+      const err = isValidPdfSelection(file);
+      if (err) {
+        setError(`${file.name}: ${err}`);
+        continue;
+      }
+      const yearMatch = file.name.match(/(20[12]\d)/);
+      const parsedYear = yearMatch ? Number(yearMatch[1]) : 2024;
+      const cleanedTitle = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
+      valid.push({ file, title: cleanedTitle || file.name, year: parsedYear });
+    }
+    if (valid.length > 0) {
+      setError('');
+      setBulkFiles((prev) => [...prev, ...valid].slice(0, 20));
+    }
+    e.target.value = '';
+  }
+
+  function handleStartBulkPaperUpload(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isAdminUser || !authSession || bulkFiles.length === 0) return;
+    bulkFiles.forEach((item) => {
+      startPaperUpload({
+        file: item.file,
+        token: authSession.token,
+        title: item.title.trim() || item.file.name,
+        subject: bulkSubj,
+        classLevel: bulkClass,
+        board: bulkBoard,
+        year: item.year,
+        examType: bulkType,
+        verificationStatus: bulkVerif,
+        language: bulkLang,
+        solutionStatus: 'Unsolved',
+        isRepeated: false,
+        description: `${bulkBoard} Class ${bulkClass} ${bulkSubj} (${item.year}) past paper resource.`,
+      });
+    });
+    const count = bulkFiles.length;
+    setBulkFiles([]);
+    flash(`Queued ${count} PDF upload(s) in background tray.`);
+  }
+
+  async function handleBatchPublishPapers() {
+    if (!isAdminUser || !overview?.customPapers.length) return;
+    const targets = overview.customPapers.filter(
+      (p) => (p.contentStatus || 'published') !== 'published'
+    );
+    if (targets.length === 0) {
+      flash('All uploaded papers are already published.');
+      return;
+    }
+    setBatchModerating(true);
+    try {
+      await Promise.all(
+        targets.map((p) =>
+          Promise.all([
+            adminApiRequest(`/api/admin/papers/${encodeURIComponent(p.id)}/verify`, 'PATCH', {
+              contentStatus: 'published',
+            }).catch(() => null),
+            hasFirestoreAdmin
+              ? adminUpdateDocFields('papers', p.id, { contentStatus: 'published' })
+              : Promise.resolve(),
+          ])
+        )
+      );
+      await Promise.all([fetchOverview(), refreshDynamicContent()]);
+      flash(`Published ${targets.length} pending past paper(s).`);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Batch publish failed.');
+    } finally {
+      setBatchModerating(false);
+    }
+  }
+
   async function handleTextbookStatus(id: string, contentStatus: ContentStatus) {
     if (!isAdminUser) return;
-    await adminUpdateDocFields('textbooks', id, { contentStatus });
+    await Promise.all([
+      adminApiRequest(`/api/admin/textbooks/${encodeURIComponent(id)}/status`, 'PATCH', { contentStatus }).catch(() => null),
+      hasFirestoreAdmin ? adminUpdateDocFields('textbooks', id, { contentStatus }) : Promise.resolve(),
+    ]);
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Textbook workflow status updated.');
   }
 
   async function handleDeleteTextbook(id: string) {
     if (!isAdminUser) return;
-    await adminDeleteCuratedDoc('textbooks', id);
+    await Promise.all([
+      adminApiRequest(`/api/admin/textbooks/${encodeURIComponent(id)}`, 'DELETE').catch(() => null),
+      hasFirestoreAdmin ? adminDeleteCuratedDoc('textbooks', id) : Promise.resolve(),
+    ]);
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Textbook deleted.');
   }
@@ -558,7 +822,7 @@ export const AdminConsolePage: React.FC = () => {
       });
 
     const id = `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    await adminUpsertCuratedDoc('adminNotes', id, {
+    const payload = {
       title: noteTitle.trim(),
       classLevel: noteClass,
       subject: noteSubj,
@@ -577,7 +841,11 @@ export const AdminConsolePage: React.FC = () => {
       commonMistakes: splitLines(noteMistakes),
       quickRevisionSheet: noteRevision,
       contentStatus: noteStatus,
-    });
+    };
+    await Promise.all([
+      adminApiRequest('/api/admin/notes', 'POST', payload).catch(() => null),
+      hasFirestoreAdmin ? adminUpsertCuratedDoc('adminNotes', id, payload) : Promise.resolve(),
+    ]);
     setNoteTitle('');
     setNoteOverview('');
     setNoteKeyConcepts('');
@@ -597,14 +865,20 @@ export const AdminConsolePage: React.FC = () => {
 
   async function handleNoteStatus(id: string, contentStatus: ContentStatus) {
     if (!isAdminUser) return;
-    await adminUpdateDocFields('adminNotes', id, { contentStatus });
+    await Promise.all([
+      adminApiRequest(`/api/admin/notes/${encodeURIComponent(id)}/status`, 'PATCH', { contentStatus }).catch(() => null),
+      hasFirestoreAdmin ? adminUpdateDocFields('adminNotes', id, { contentStatus }) : Promise.resolve(),
+    ]);
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Note status updated.');
   }
 
   async function handleDeleteStructuredNote(id: string) {
     if (!isAdminUser) return;
-    await adminDeleteCuratedDoc('adminNotes', id);
+    await Promise.all([
+      adminApiRequest(`/api/admin/notes/${encodeURIComponent(id)}`, 'DELETE').catch(() => null),
+      hasFirestoreAdmin ? adminDeleteCuratedDoc('adminNotes', id) : Promise.resolve(),
+    ]);
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Structured note deleted.');
   }
@@ -613,7 +887,7 @@ export const AdminConsolePage: React.FC = () => {
     e.preventDefault();
     if (!isAdminUser) return;
     const id = `qa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    await adminUpsertCuratedDoc('shortLongQuestions', id, {
+    const payload = {
       classLevel: qaClass,
       subject: qaSubj,
       type: qaType,
@@ -624,7 +898,11 @@ export const AdminConsolePage: React.FC = () => {
       answer: qaAnswer.trim(),
       boardStyleTip: qaTip.trim(),
       contentStatus: qaStatus,
-    });
+    };
+    await Promise.all([
+      adminApiRequest('/api/admin/short-long', 'POST', payload).catch(() => null),
+      hasFirestoreAdmin ? adminUpsertCuratedDoc('shortLongQuestions', id, payload) : Promise.resolve(),
+    ]);
     setQaQuestion('');
     setQaAnswer('');
     setQaTip('');
@@ -634,69 +912,41 @@ export const AdminConsolePage: React.FC = () => {
 
   async function handleShortLongStatus(id: string, contentStatus: ContentStatus) {
     if (!isAdminUser) return;
-    await adminUpdateDocFields('shortLongQuestions', id, { contentStatus });
+    await Promise.all([
+      adminApiRequest(`/api/admin/short-long/${encodeURIComponent(id)}/status`, 'PATCH', { contentStatus }).catch(() => null),
+      hasFirestoreAdmin ? adminUpdateDocFields('shortLongQuestions', id, { contentStatus }) : Promise.resolve(),
+    ]);
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Q&A workflow status updated.');
   }
 
   async function handleDeleteShortLong(id: string) {
     if (!isAdminUser) return;
-    await adminDeleteCuratedDoc('shortLongQuestions', id);
+    await Promise.all([
+      adminApiRequest(`/api/admin/short-long/${encodeURIComponent(id)}`, 'DELETE').catch(() => null),
+      hasFirestoreAdmin ? adminDeleteCuratedDoc('shortLongQuestions', id) : Promise.resolve(),
+    ]);
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Q&A deleted.');
-  }
-
-  async function handleAddMcq(e: React.FormEvent) {
-    e.preventDefault();
-    if (!isAdminUser) return;
-    const id = `mcq-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    await adminUpsertCuratedDoc('adminMcqs', id, {
-      classLevel: mcqClass,
-      subject: mcqSubject,
-      topic: mcqTopic || 'Core Syllabus',
-      question: mcqQuestion.trim(),
-      options: mcqOpts,
-      correctIndex: mcqCorrect,
-      explanation: mcqExplain.trim(),
-      ...(mcqDiagramId ? { diagramId: mcqDiagramId } : {}),
-      contentStatus: mcqStatus,
-    });
-    setMcqTopic('');
-    setMcqQuestion('');
-    setMcqOpts(['', '', '', '']);
-    setMcqExplain('');
-    setMcqDiagramId('');
-    await Promise.all([fetchOverview(), refreshDynamicContent()]);
-    flash('New MCQ saved to cloud quiz bank.');
-  }
-
-  async function handleMcqStatus(id: string, contentStatus: ContentStatus) {
-    if (!isAdminUser) return;
-    await adminUpdateDocFields('adminMcqs', id, { contentStatus });
-    await Promise.all([fetchOverview(), refreshDynamicContent()]);
-    flash('MCQ status updated.');
-  }
-
-  async function handleDeleteMcq(id: string) {
-    if (!isAdminUser) return;
-    await adminDeleteCuratedDoc('adminMcqs', id);
-    await Promise.all([fetchOverview(), refreshDynamicContent()]);
-    flash('MCQ deleted.');
   }
 
   async function handleSaveDailyChallenge(e: React.FormEvent) {
     e.preventDefault();
     if (!isAdminUser) return;
-    if (dcSelectedIds.length === 0) {
-      await adminDeleteCuratedDoc('dailyChallengeOverrides', today);
-    } else {
-      await adminUpsertCuratedDoc('dailyChallengeOverrides', today, {
-        date: today,
-        title: dcTitle || `Featured Daily Challenge (${today})`,
-        questionIds: dcSelectedIds,
-        contentStatus: 'published',
-      });
-    }
+    const payload = {
+      date: today,
+      title: dcTitle || `Featured Daily Challenge (${today})`,
+      questionIds: dcSelectedIds,
+      contentStatus: 'published' as ContentStatus,
+    };
+    await Promise.all([
+      adminApiRequest('/api/admin/daily-challenge', 'PUT', payload).catch(() => null),
+      hasFirestoreAdmin
+        ? dcSelectedIds.length === 0
+          ? adminDeleteCuratedDoc('dailyChallengeOverrides', today)
+          : adminUpsertCuratedDoc('dailyChallengeOverrides', today, payload)
+        : Promise.resolve(),
+    ]);
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash(dcSelectedIds.length > 0 ? 'Today’s Daily Challenge override saved.' : 'Cleared Daily Challenge override.');
   }
@@ -704,15 +954,20 @@ export const AdminConsolePage: React.FC = () => {
   async function handleSaveGamification(e: React.FormEvent) {
     e.preventDefault();
     if (!isAdminUser || !gamConfig) return;
-    await adminSavePlatformSettings({
-      platformAnnouncement: announcement,
-      maintenanceNotice,
-      allowStudentUploads: allowUploads,
-      xpPerChapter: gamConfig.xpPerChapter,
-      xpPerQuizCorrect: gamConfig.xpPerQuizCorrect,
-      xpPerDailyCorrect: gamConfig.xpPerDailyCorrect,
-      achievementRules: gamConfig.achievementRules,
-    });
+    await Promise.all([
+      adminApiRequest('/api/admin/gamification', 'PUT', gamConfig).catch(() => null),
+      hasFirestoreAdmin
+        ? adminSavePlatformSettings({
+            platformAnnouncement: announcement,
+            maintenanceNotice,
+            allowStudentUploads: allowUploads,
+            xpPerChapter: gamConfig.xpPerChapter,
+            xpPerQuizCorrect: gamConfig.xpPerQuizCorrect,
+            xpPerDailyCorrect: gamConfig.xpPerDailyCorrect,
+            achievementRules: gamConfig.achievementRules,
+          })
+        : Promise.resolve(),
+    ]);
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Gamification & Achievement XP rules updated.');
   }
@@ -721,13 +976,17 @@ export const AdminConsolePage: React.FC = () => {
     e.preventDefault();
     if (!isAdminUser) return;
     const id = `res-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    await adminUpsertCuratedDoc('chapterResources', id, {
+    const payload = {
       chapterId: resChapterId,
       title: resTitle.trim(),
       description: resDesc.trim(),
       ...(resUrl.trim() ? { url: resUrl.trim() } : {}),
-      contentStatus: 'published',
-    });
+      contentStatus: 'published' as ContentStatus,
+    };
+    await Promise.all([
+      adminApiRequest('/api/admin/chapter-resources', 'POST', payload).catch(() => null),
+      hasFirestoreAdmin ? adminUpsertCuratedDoc('chapterResources', id, payload) : Promise.resolve(),
+    ]);
     setResTitle('');
     setResDesc('');
     setResUrl('');
@@ -737,7 +996,10 @@ export const AdminConsolePage: React.FC = () => {
 
   async function handleDeleteChapterResource(id: string) {
     if (!isAdminUser) return;
-    await adminDeleteCuratedDoc('chapterResources', id);
+    await Promise.all([
+      adminApiRequest(`/api/admin/chapter-resources/${encodeURIComponent(id)}`, 'DELETE').catch(() => null),
+      hasFirestoreAdmin ? adminDeleteCuratedDoc('chapterResources', id) : Promise.resolve(),
+    ]);
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
   }
 
@@ -745,12 +1007,16 @@ export const AdminConsolePage: React.FC = () => {
     e.preventDefault();
     if (!isAdminUser) return;
     const id = `dnote-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    await adminUpsertCuratedDoc('diagramNotes', id, {
+    const payload = {
       diagramId: dNoteDiagramId,
       title: dNoteTitle.trim(),
       content: dNoteContent.trim(),
-      contentStatus: 'published',
-    });
+      contentStatus: 'published' as ContentStatus,
+    };
+    await Promise.all([
+      adminApiRequest('/api/admin/diagram-notes', 'POST', payload).catch(() => null),
+      hasFirestoreAdmin ? adminUpsertCuratedDoc('diagramNotes', id, payload) : Promise.resolve(),
+    ]);
     setDNoteTitle('');
     setDNoteContent('');
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
@@ -759,30 +1025,54 @@ export const AdminConsolePage: React.FC = () => {
 
   async function handleDeleteDiagramNote(id: string) {
     if (!isAdminUser) return;
-    await adminDeleteCuratedDoc('diagramNotes', id);
+    await Promise.all([
+      adminApiRequest(`/api/admin/diagram-notes/${encodeURIComponent(id)}`, 'DELETE').catch(() => null),
+      hasFirestoreAdmin ? adminDeleteCuratedDoc('diagramNotes', id) : Promise.resolve(),
+    ]);
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
   }
 
   async function handleClearSystemErrors() {
-    flash('No backend error logs queued.');
+    if (!isAdminUser || !authSession?.token) return;
+    try {
+      const res = await fetch('/api/admin/system-errors', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authSession.token}` },
+      });
+      if (!res.ok) throw new Error('Failed to clear server system logs.');
+      setOverview((prev) => (prev ? { ...prev, systemErrors: [] } : prev));
+      flash('Backend error logs cleared.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not clear backend logs.');
+    }
   }
 
   async function handleSaveSettings(e: React.FormEvent) {
     e.preventDefault();
     if (!isAdminUser) return;
-    await adminSavePlatformSettings({
-      platformAnnouncement: announcement,
-      maintenanceNotice,
-      allowStudentUploads: allowUploads,
-      ...(gamConfig
-        ? {
-            xpPerChapter: gamConfig.xpPerChapter,
-            xpPerQuizCorrect: gamConfig.xpPerQuizCorrect,
-            xpPerDailyCorrect: gamConfig.xpPerDailyCorrect,
-            achievementRules: gamConfig.achievementRules,
-          }
-        : {}),
-    });
+    await Promise.all([
+      adminApiRequest('/api/admin/settings', 'PUT', {
+        platformAnnouncement: announcement,
+        maintenanceNotice,
+        allowStudentUploads: allowUploads,
+        maxAiRequestsPerMinute: maxAiPerMin,
+      }).catch(() => null),
+      hasFirestoreAdmin
+        ? adminSavePlatformSettings({
+            platformAnnouncement: announcement,
+            maintenanceNotice,
+            allowStudentUploads: allowUploads,
+            ...(gamConfig
+              ? {
+                  xpPerChapter: gamConfig.xpPerChapter,
+                  xpPerQuizCorrect: gamConfig.xpPerQuizCorrect,
+                  xpPerDailyCorrect: gamConfig.xpPerDailyCorrect,
+                  achievementRules: gamConfig.achievementRules,
+                }
+              : {}),
+          })
+        : Promise.resolve(),
+    ]);
     await Promise.all([fetchOverview(), refreshDynamicContent()]);
     flash('Platform settings saved.');
   }
@@ -795,66 +1085,187 @@ export const AdminConsolePage: React.FC = () => {
     );
   }
 
-  if (!authSession) {
-    return (
-      <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
-        <div className="flex items-center gap-2">
-          <Shield className="h-5 w-5 text-sky-600 dark:text-[#28C7F7]" />
-          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">{t('adminConsole')}</h2>
-        </div>
-
-        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          Sign in with your verified Google administrator account to manage textbooks, chapters, 12-part notes, Q&amp;A, quizzes, and platform settings.
-        </p>
-
-        {error && <p className="text-xs text-rose-500">{error}</p>}
-        <button
-          type="button"
-          onClick={handleGoogleAdminSignIn}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#28C7F7] py-2.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
-        >
-          <LogIn className="h-4 w-4" />
-          <span>Sign in with Google</span>
-        </button>
-      </div>
-    );
-  }
-
   if (!isAdminUser) {
+    const isFirstTimeSetup = adminStatusInfo ? !adminStatusInfo.configured : false;
     return (
-      <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
-        <div className="flex items-center gap-2">
-          <Shield className="h-5 w-5 text-amber-500" />
-          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-            Administrator Role Required
-          </h2>
-        </div>
-
-        <p className="text-xs text-slate-600 dark:text-[#A8B7CA] leading-relaxed">
-          You are currently signed in as <strong>{authSession.email}</strong>. To grant Admin Console access, add a document in Firestore under collection <code className="font-mono">admins</code> with the exact document ID below:
-        </p>
-
-        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-xs text-slate-800 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#28C7F7] select-all break-all">
-          {authSession.userId}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => syncFromCloud()}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+      <div className="mx-auto max-w-xl space-y-5">
+        {/* Administrator Passcode Unlock / Setup */}
+        <form
+          onSubmit={handlePasscodeSubmit}
+          className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4 shadow-sm"
         >
-          <RefreshCw className="h-3.5 w-3.5" />
-          <span>Recheck Admin Access</span>
-        </button>
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#28C7F7]/15 text-[#28C7F7]">
+                <KeyRound className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  {isFirstTimeSetup ? 'Set Up Administrator Passcode' : 'Administrator Console Access'}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">
+                  {isFirstTimeSetup
+                    ? 'Claim first-time Admin access to unlock the Admin Console and PDF Uploads for Textbooks, Notes & Past Papers.'
+                    : 'Enter your Administrator Passcode to unlock PDF Uploads, curriculum management, and moderation.'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                {isFirstTimeSetup ? 'New Administrator Passcode (min 6 characters)' : 'Administrator Passcode'}
+              </span>
+              <div className="relative">
+                <input
+                  type={showPasscode ? 'text' : 'password'}
+                  value={passcodeInput}
+                  onChange={(e) => setPasscodeInput(e.target.value)}
+                  placeholder={isFirstTimeSetup ? 'Create a strong admin passcode' : 'Enter admin passcode'}
+                  required
+                  minLength={6}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 pe-10 text-sm text-slate-900 focus:border-[#28C7F7] focus:outline-none dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#F8FAFC]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPasscode((v) => !v)}
+                  className="absolute end-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  aria-label={showPasscode ? 'Hide passcode' : 'Show passcode'}
+                >
+                  {showPasscode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </label>
+
+            {isFirstTimeSetup && (
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Confirm Administrator Passcode
+                </span>
+                <input
+                  type={showPasscode ? 'text' : 'password'}
+                  value={confirmPasscodeInput}
+                  onChange={(e) => setConfirmPasscodeInput(e.target.value)}
+                  placeholder="Re-enter administrator passcode"
+                  required
+                  minLength={6}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#28C7F7] focus:outline-none dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#F8FAFC]"
+                />
+              </label>
+            )}
+          </div>
+
+          {passcodeErr && (
+            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-300">
+              {passcodeErr}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={passcodeBusy}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#28C7F7] py-2.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] disabled:opacity-60 transition-colors"
+          >
+            <Shield className="h-4 w-4" />
+            <span>
+              {passcodeBusy
+                ? 'Verifying...'
+                : isFirstTimeSetup
+                ? 'Create Passcode & Open Admin Console'
+                : 'Unlock Admin Console & PDF Uploads'}
+            </span>
+          </button>
+        </form>
+
+        {/* Secondary Google / Firestore Cloud Admin Option */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Shield className="h-4 w-4 text-slate-500 dark:text-[#28C7F7]" />
+              <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                {authSession ? 'Signed In with Google Account' : 'Optional: Google Admin Sign-In'}
+              </h3>
+            </div>
+          </div>
+
+          {!authSession ? (
+            <>
+              <p className="text-xs text-slate-600 dark:text-[#A8B7CA] leading-relaxed">
+                If your Google UID is registered in the Firestore <code className="font-mono">admins</code> collection, you can sign in directly with Google.
+              </p>
+              {error && <p className="text-xs text-rose-500">{error}</p>}
+              <button
+                type="button"
+                onClick={handleGoogleAdminSignIn}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-[#1E3554] py-2 text-xs font-bold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#0D1B2D]"
+              >
+                <LogIn className="h-4 w-4" />
+                <span>Sign in with Google</span>
+              </button>
+            </>
+          ) : (
+            <div className="space-y-2.5">
+              <p className="text-xs text-slate-600 dark:text-[#A8B7CA] leading-relaxed">
+                Signed in as <strong>{authSession.email}</strong> (Student sync). Use the Administrator Passcode above for instant access, or add your UID to Firestore <code className="font-mono">admins/{'{uid}'}</code> for passwordless Google admin sign-in:
+              </p>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-[11px] text-slate-800 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#28C7F7] select-all break-all">
+                {authSession.userId}
+              </div>
+              <button
+                type="button"
+                onClick={() => syncFromCloud()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#0D1B2D]"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Recheck Firestore Admin Access</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
+      {/* Admin Mode & Quick Upload Banner */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1E3554] bg-[#0D1B2D] px-4 py-3 text-xs text-[#F8FAFC]">
+        <div className="flex items-center gap-2.5">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#22C55E]" />
+          <span>
+            Admin Session Active ({hasFirestoreAdmin ? 'Google Cloud Admin' : 'Server Passcode Session'})
+            {authSession?.email ? ` · ${authSession.email}` : ''}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('pdf-uploads');
+              setSearchParams({ tab: 'pdf-uploads' }, { replace: true });
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>Upload PDFs (Textbooks / Notes / Papers)</span>
+          </button>
+          {authSession?.viaPasscode && (
+            <button
+              type="button"
+              onClick={lockAdminSession}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E3554] bg-[#12243A] px-3 py-1.5 text-xs font-semibold text-[#A8B7CA] hover:text-white"
+            >
+              <Lock className="h-3.5 w-3.5" />
+              <span>Lock Admin</span>
+            </button>
+          )}
+        </div>
+      </div>
+
       {loadingOverview && !overview && (
         <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500 dark:border-[#1E3554] dark:bg-[#12243A] dark:text-[#A8B7CA]">
-          Loading Admin Console data from cloud...
+          Loading Admin Console data...
         </div>
       )}
       {/* Top KPI Summary */}
@@ -888,19 +1299,26 @@ export const AdminConsolePage: React.FC = () => {
         <div className="flex flex-wrap gap-1.5">
           {[
             { id: 'overview', label: 'Coverage & Papers', icon: Shield },
+            { id: 'pdf-uploads', label: 'PDF Uploads & Queue', icon: Upload },
             { id: 'curriculum', label: 'Subjects, Chapters & Textbooks', icon: Layers },
             { id: 'notes-qa', label: '12-Part Notes & Q&A', icon: FileText },
-            { id: 'quizzes', label: 'Quiz & Daily Challenge', icon: ClipboardList },
+            { id: 'quizzes', label: 'Question Bank & Daily Challenge', icon: ClipboardList },
+            { id: 'exams', label: 'Exam Builder', icon: CalendarClock },
             { id: 'resources', label: 'Diagrams & Resources', icon: Atom },
             { id: 'gamification', label: 'XP & Badges', icon: Award },
             { id: 'settings', label: 'Settings & Logs', icon: Settings },
           ].map((tab) => {
             const Icon = tab.icon;
+            const alertCount =
+              tab.id === 'pdf-uploads' ? jobStats.processing + jobStats.failed : 0;
             return (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id as AdminTab)}
+                onClick={() => {
+                  setActiveTab(tab.id as AdminTab);
+                  setSearchParams(tab.id === 'overview' ? {} : { tab: tab.id }, { replace: true });
+                }}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-colors ${
                   activeTab === tab.id
                     ? 'bg-[#28C7F7] text-[#07111F]'
@@ -909,12 +1327,29 @@ export const AdminConsolePage: React.FC = () => {
               >
                 <Icon className="h-3.5 w-3.5" />
                 <span>{tab.label}</span>
+                {alertCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-mono tabular-nums ${
+                      activeTab === tab.id
+                        ? 'bg-[#07111F] text-[#28C7F7]'
+                        : jobStats.failed > 0
+                        ? 'bg-rose-500 text-white'
+                        : 'bg-[#28C7F7] text-[#07111F]'
+                    }`}
+                  >
+                    {alertCount}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
         {statusMsg && <span className="text-xs font-semibold text-emerald-500">{statusMsg}</span>}
       </div>
+
+      {activeTab === 'pdf-uploads' && (
+        <AdminPdfUploadQueuePanel onFlash={flash} onError={setError} />
+      )}
 
       {activeTab === 'overview' && (
         <div className="space-y-6">
@@ -1185,59 +1620,236 @@ export const AdminConsolePage: React.FC = () => {
             </div>
           </form>
 
+          {/* Bulk Multi-PDF Past Paper Upload Queue */}
+          <form
+            onSubmit={handleStartBulkPaperUpload}
+            className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-base font-bold">Bulk Past Paper PDF Queue</h3>
+                <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">
+                  Select multiple Class 9/10 PDFs at once (2010–present). Years are auto-detected from filenames and uploaded in the background.
+                </p>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-bold text-sky-700 dark:text-[#28C7F7]">
+                <Plus className="h-3.5 w-3.5" />
+                <span>Select Multiple PDFs</span>
+                <input
+                  type="file"
+                  multiple
+                  accept="application/pdf,.pdf"
+                  onChange={handleSelectBulkPapers}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+
+            <div className="grid gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+              <select
+                value={bulkClass}
+                onChange={(e) => setBulkClass(e.target.value as ClassLevel)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="9">Class 9</option>
+                <option value="10">Class 10</option>
+              </select>
+              <select
+                value={bulkSubj}
+                onChange={(e) => setBulkSubj(e.target.value as SubjectId)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                {allSubjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={bulkBoard}
+                onChange={(e) => setBulkBoard(e.target.value as BoardName)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="BISE Hyderabad">BISE Hyderabad</option>
+                <option value="BSEK Karachi">BSEK Karachi</option>
+                <option value="Sindh Textbook Board">Sindh Textbook Board</option>
+                <option value="Independent Archive">Independent Archive</option>
+              </select>
+              <select
+                value={bulkType}
+                onChange={(e) => setBulkType(e.target.value as PaperExamType)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="Annual Past Paper">Annual Past Paper</option>
+                <option value="Official Model Paper">Official Model Paper</option>
+                <option value="Practice Paper">Practice Paper</option>
+                <option value="Guess / Target Paper">Guess / Target Paper</option>
+              </select>
+              <select
+                value={bulkVerif}
+                onChange={(e) => setBulkVerif(e.target.value as PaperVerificationStatus)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="verified-official">Official Board Resource</option>
+                <option value="model-paper">Official Model Paper</option>
+                <option value="practice-paper">Practice Paper</option>
+                <option value="independent-archive">Independent Archive</option>
+              </select>
+              <select
+                value={bulkLang}
+                onChange={(e) => setBulkLang(e.target.value as MediumLanguage)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              >
+                <option value="English">English</option>
+                <option value="Urdu">Urdu</option>
+                <option value="Sindhi">Sindhi</option>
+              </select>
+            </div>
+
+            {bulkFiles.length > 0 && (
+              <div className="space-y-2 border-t border-slate-100 dark:border-[#1E3554] pt-3">
+                {bulkFiles.map((item, idx) => (
+                  <div
+                    key={`${item.file.name}-${idx}`}
+                    className="grid gap-2 sm:grid-cols-12 items-center rounded-lg border border-slate-200 dark:border-[#1E3554] p-2 text-xs"
+                  >
+                    <input
+                      type="text"
+                      value={item.title}
+                      onChange={(e) => {
+                        const next = [...bulkFiles];
+                        next[idx] = { ...item, title: e.target.value };
+                        setBulkFiles(next);
+                      }}
+                      className="sm:col-span-7 rounded border border-slate-200 dark:border-[#1E3554] bg-transparent px-2 py-1"
+                    />
+                    <input
+                      type="number"
+                      min={2010}
+                      max={2030}
+                      value={item.year}
+                      onChange={(e) => {
+                        const next = [...bulkFiles];
+                        next[idx] = { ...item, year: Number(e.target.value) || 2024 };
+                        setBulkFiles(next);
+                      }}
+                      className="sm:col-span-2 rounded border border-slate-200 dark:border-[#1E3554] bg-transparent px-2 py-1 font-mono"
+                    />
+                    <span className="sm:col-span-2 font-mono text-[11px] text-slate-500 truncate">
+                      {formatFileSizeMb(item.file.size)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setBulkFiles((prev) => prev.filter((_, i) => i !== idx))}
+                      className="sm:col-span-1 text-rose-500 text-right font-semibold"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBulkFiles([])}
+                    className="rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 text-xs font-semibold"
+                  >
+                    Clear Queue
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C7F7] px-4 py-1.5 text-xs font-bold text-[#07111F]"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>Start {bulkFiles.length} Background Upload(s)</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </form>
+
           {/* Upload & Verification Management */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3">
-            <h3 className="font-display text-base font-bold">Uploaded Past Paper Moderation</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-base font-bold">
+                Uploaded Past Paper Moderation ({overview?.customPapers.length ?? 0})
+              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={paperModFilter}
+                  onChange={(e) => setPaperModFilter(e.target.value as 'all' | ContentStatus)}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                >
+                  <option value="all">All Statuses</option>
+                  {WORKFLOW_STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      Filter: {st}
+                    </option>
+                  ))}
+                </select>
+                {(overview?.customPapers || []).some((p) => (p.contentStatus || 'published') !== 'published') && (
+                  <button
+                    type="button"
+                    disabled={batchModerating}
+                    onClick={() => void handleBatchPublishPapers()}
+                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+                  >
+                    {batchModerating ? 'Publishing...' : 'Publish All Pending'}
+                  </button>
+                )}
+              </div>
+            </div>
             {!overview?.customPapers.length ? (
               <p className="text-xs text-slate-500">No uploaded papers yet.</p>
             ) : (
               <div className="space-y-2.5">
-                {overview.customPapers.map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 dark:border-[#1E3554] p-3 text-xs"
-                  >
-                    <div>
-                      <p className="font-bold text-slate-900 dark:text-white">{p.title}</p>
-                      <p className="text-slate-500">
-                        {p.board} · Class {p.classLevel} · Status:{' '}
-                        <span className="font-mono">{p.verificationStatus}</span> · Workflow:{' '}
-                        <span className="font-mono">{p.contentStatus || 'published'}</span>
-                      </p>
+                {overview.customPapers
+                  .filter((p) => paperModFilter === 'all' || (p.contentStatus || 'published') === paperModFilter)
+                  .map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 dark:border-[#1E3554] p-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-bold text-slate-900 dark:text-white">{p.title}</p>
+                        <p className="text-slate-500">
+                          {p.board} · Class {p.classLevel} · Status:{' '}
+                          <span className="font-mono">{p.verificationStatus}</span> · Workflow:{' '}
+                          <span className="font-mono">{p.contentStatus || 'published'}</span>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={p.contentStatus || 'published'}
+                          onChange={(e) =>
+                            verifyPaper(p.id, p.verificationStatus, e.target.value as ContentStatus)
+                          }
+                          className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+                        >
+                          {WORKFLOW_STATUSES.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => verifyPaper(p.id, 'verified-official', 'published')}
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 px-2.5 py-1 text-emerald-700 dark:text-emerald-300"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>Mark Official</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deletePaper(p.id)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 px-2.5 py-1 text-rose-600 dark:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={p.contentStatus || 'published'}
-                        onChange={(e) =>
-                          verifyPaper(p.id, p.verificationStatus, e.target.value as ContentStatus)
-                        }
-                        className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
-                      >
-                        {WORKFLOW_STATUSES.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => verifyPaper(p.id, 'verified-official', 'published')}
-                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 px-2.5 py-1 text-emerald-700 dark:text-emerald-300"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span>Mark Official</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deletePaper(p.id)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 px-2.5 py-1 text-rose-600 dark:text-rose-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>Delete</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  ))}
               </div>
             )}
           </div>
@@ -1495,6 +2107,13 @@ export const AdminConsolePage: React.FC = () => {
               placeholder="Edition / Publisher"
               value={tbEdition}
               onChange={(e) => setTbEdition(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+            />
+            <input
+              type="url"
+              placeholder="Official STBB Portal URL (optional, https://ebooks.stbb.edu.pk/...)"
+              value={tbOfficialUrl}
+              onChange={(e) => setTbOfficialUrl(e.target.value)}
               className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
             />
             <textarea
@@ -1930,159 +2549,46 @@ export const AdminConsolePage: React.FC = () => {
       )}
 
       {activeTab === 'quizzes' && (
-        <div className="grid gap-6 lg:grid-cols-12">
-          <form
-            onSubmit={handleAddMcq}
-            className="lg:col-span-6 rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3"
-          >
-            <h3 className="font-display text-base font-bold">Add Custom MCQ to Live Quiz Bank</h3>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <select
-                value={mcqClass}
-                onChange={(e) => setMcqClass(e.target.value as ClassLevel)}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
-              >
-                <option value="9">Class 9</option>
-                <option value="10">Class 10</option>
-              </select>
-              <select
-                value={mcqSubject}
-                onChange={(e) => setMcqSubject(e.target.value as SubjectId)}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
-              >
-                {allSubjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                placeholder="Topic (e.g. Osmosis)"
-                value={mcqTopic}
-                onChange={(e) => setMcqTopic(e.target.value)}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
-              />
-            </div>
-
-            <select
-              value={mcqDiagramId}
-              onChange={(e) => setMcqDiagramId(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
-            >
-              <option value="">No Linked Diagram (Text MCQ)</option>
-              {allDiagrams.map((d) => (
-                <option key={d.id} value={d.id}>
-                  Diagram MCQ: {d.title}
-                </option>
-              ))}
-            </select>
-
-            <textarea
-              required
-              rows={2}
-              placeholder="Enter MCQ question stem..."
-              value={mcqQuestion}
-              onChange={(e) => setMcqQuestion(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
-            />
-
-            <div className="grid gap-2 sm:grid-cols-2">
-              {mcqOpts.map((opt, idx) => (
-                <input
-                  key={idx}
-                  type="text"
-                  required
-                  placeholder={`Option ${String.fromCharCode(65 + idx)}`}
-                  value={opt}
-                  onChange={(e) => {
-                    const copy = [...mcqOpts] as [string, string, string, string];
-                    copy[idx] = e.target.value;
-                    setMcqOpts(copy);
-                  }}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
-                />
-              ))}
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <select
-                value={mcqCorrect}
-                onChange={(e) => setMcqCorrect(Number(e.target.value))}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
-              >
-                <option value={0}>Correct: Option A</option>
-                <option value={1}>Correct: Option B</option>
-                <option value={2}>Correct: Option C</option>
-                <option value={3}>Correct: Option D</option>
-              </select>
-              <input
-                type="text"
-                placeholder="Brief explanation"
-                value={mcqExplain}
-                onChange={(e) => setMcqExplain(e.target.value)}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
-              />
-              <select
-                value={mcqStatus}
-                onChange={(e) => setMcqStatus(e.target.value as ContentStatus)}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
-              >
-                {WORKFLOW_STATUSES.map((st) => (
-                  <option key={st} value={st}>
-                    Workflow: {st}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Publish MCQ</span>
-            </button>
-
-            {overview?.adminMcqs && overview.adminMcqs.length > 0 && (
-              <div className="border-t border-slate-100 dark:border-[#1E3554] pt-3 space-y-2">
-                <p className="text-xs font-bold">Custom Admin MCQs ({overview.adminMcqs.length})</p>
-                {overview.adminMcqs.map((m) => (
-                  <div
-                    key={m.id}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 dark:border-[#1E3554] p-2.5 text-xs"
-                  >
-                    <span className="truncate">{m.question}</span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <select
-                        value={m.contentStatus || 'published'}
-                        onChange={(e) => handleMcqStatus(m.id, e.target.value as ContentStatus)}
-                        className="rounded border border-slate-200 dark:border-[#1E3554] bg-transparent px-1.5 py-0.5 text-[11px]"
-                      >
-                        {WORKFLOW_STATUSES.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteMcq(m.id)}
-                        className="text-rose-500 hover:underline shrink-0"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </form>
+        <div className="space-y-6">
+          <AdminQuestionBankPanel
+            authToken={authSession?.token}
+            hasFirestoreAdmin={hasFirestoreAdmin}
+            onSyncMcqToFirestore={
+              hasFirestoreAdmin
+                ? async (mcq) => {
+                    await adminUpsertCuratedDoc('adminMcqs', mcq.id, { ...mcq });
+                  }
+                : undefined
+            }
+            onDeleteMcqFromFirestore={
+              hasFirestoreAdmin
+                ? async (id) => {
+                    await adminDeleteCuratedDoc('adminMcqs', id);
+                  }
+                : undefined
+            }
+            onSyncQaToFirestore={
+              hasFirestoreAdmin
+                ? async (qa) => {
+                    await adminUpsertCuratedDoc('shortLongQuestions', qa.id, { ...qa });
+                  }
+                : undefined
+            }
+            onDeleteQaFromFirestore={
+              hasFirestoreAdmin
+                ? async (id) => {
+                    await adminDeleteCuratedDoc('shortLongQuestions', id);
+                  }
+                : undefined
+            }
+            onFlash={flash}
+            onError={setError}
+          />
 
           {/* Daily Challenge Override */}
           <form
             onSubmit={handleSaveDailyChallenge}
-            className="lg:col-span-6 rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3"
+            className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3"
           >
             <h3 className="font-display text-base font-bold">Today’s Daily Challenge ({today})</h3>
             <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">
@@ -2096,7 +2602,7 @@ export const AdminConsolePage: React.FC = () => {
               className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
             />
             <div className="max-h-72 overflow-y-auto space-y-1.5 rounded-xl border border-slate-200 dark:border-[#1E3554] p-2.5">
-              {allMcqs.slice(0, 30).map((q) => {
+              {allMcqs.slice(0, 40).map((q) => {
                 const checked = dcSelectedIds.includes(q.id);
                 return (
                   <label key={q.id} className="flex items-start gap-2 text-xs cursor-pointer p-1 hover:bg-slate-50 dark:hover:bg-[#0D1B2D] rounded">
@@ -2127,6 +2633,14 @@ export const AdminConsolePage: React.FC = () => {
             </div>
           </form>
         </div>
+      )}
+
+      {activeTab === 'exams' && (
+        <AdminExamBuilderPanel
+          authToken={authSession?.token}
+          onFlash={flash}
+          onError={setError}
+        />
       )}
 
       {activeTab === 'gamification' && gamConfig && (
@@ -2369,9 +2883,20 @@ export const AdminConsolePage: React.FC = () => {
                 className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
               />
             </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Max AI Requests Per Minute (Per User / IP)</label>
+              <input
+                type="number"
+                min={5}
+                max={200}
+                value={maxAiPerMin}
+                onChange={(e) => setMaxAiPerMin(Math.min(200, Math.max(5, Number(e.target.value) || 25)))}
+                className="w-40 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+              />
+            </div>
             <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
               <input type="checkbox" checked={allowUploads} onChange={(e) => setAllowUploads(e.target.checked)} />
-              <span>Allow students and educators to upload past paper PDFs</span>
+              <span>Enable PDF upload shortcuts for verified administrators (student PDF uploads remain locked)</span>
             </label>
             <button
               type="submit"

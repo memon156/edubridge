@@ -2,7 +2,7 @@ name: EduBridge CI
 
 on:
   push:
-    branches: [main, "chore/**"]
+    branches: [main, 'chore/**']
   pull_request:
     branches: [main]
 
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   validate:
-    name: Type-check and production build
+    name: Type-check, lint, test, and build
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -25,12 +25,19 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: 'npm'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
-      - name: Type-check
+      - name: Type-check TypeScript
+        run: npm run typecheck
+
+      - name: Lint code and Firestore security rules
         run: npm run lint
 
-      - name: Build production app
+      - name: Run unit and component tests
+        run: npm test
+
+      - name: Build client and server bundles
         run: npm run build
