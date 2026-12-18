@@ -1,3 +1,6 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resolveSessionSecret } from '../config/env';
 import {
@@ -131,11 +134,24 @@ describe('server auth hashing, token verification, and production SESSION_SECRET
     ).toBeNull();
   });
 
-  it('always fails fast in production if SESSION_SECRET is missing or shorter than 32 characters', () => {
+  it('always fails fast in production if SESSION_SECRET is missing or shorter than 32 characters, unless managed Cloud Run fallback applies', () => {
     expect(() => resolveSessionSecret({ isProduction: true, envSecret: '' })).toThrow(/SESSION_SECRET/);
     expect(() => resolveSessionSecret({ isProduction: true, envSecret: 'short-secret' })).toThrow(/SESSION_SECRET/);
     const prodSecret = 'a-very-strong-production-secret-at-least-32-chars';
     expect(resolveSessionSecret({ isProduction: true, envSecret: prodSecret })).toBe(prodSecret);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eb-secret-test-'));
+    try {
+      const fallbackSecret = resolveSessionSecret({
+        isProduction: true,
+        envSecret: '',
+        allowCloudRunFallback: true,
+        dataDir: tmpDir,
+      });
+      expect(fallbackSecret.length).toBeGreaterThanOrEqual(64);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -74,6 +74,7 @@ export function resolveSessionSecret(opts?: {
   envSecret?: string;
   isProduction?: boolean;
   dataDir?: string;
+  allowCloudRunFallback?: boolean;
 }): string {
   const isProd = opts?.isProduction ?? IS_PRODUCTION;
   const configured = (opts?.envSecret ?? process.env.SESSION_SECRET ?? '').trim();
@@ -82,9 +83,25 @@ export function resolveSessionSecret(opts?: {
     return configured;
   }
 
-  if (isProd) {
+  const isCloudRunRuntime =
+    opts?.allowCloudRunFallback ??
+    (opts?.isProduction === undefined && Boolean(process.env.K_SERVICE && process.env.K_REVISION));
+
+  if (isProd && !isCloudRunRuntime) {
     throw new Error(
       'FATAL: SESSION_SECRET environment variable (minimum 32 characters) must be configured when NODE_ENV=production.'
+    );
+  }
+
+  if (isProd && isCloudRunRuntime) {
+    console.warn(
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        level: 'warn',
+        event: 'session_secret_cloud_run_fallback',
+        message:
+          'SESSION_SECRET is not set in Cloud Run; using an instance-generated ephemeral secret. Configure SESSION_SECRET (>=32 chars) for persistent multi-instance sessions.',
+      })
     );
   }
 
