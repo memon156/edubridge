@@ -3,11 +3,13 @@ import type { NextFunction, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { IS_PRODUCTION, SESSION_COOKIE_NAME, SESSION_SECRET } from '../config/env';
+import { readStore } from '../services/store';
 
 export interface TokenPayload {
   uid: string;
   email: string;
   role: 'student' | 'admin';
+  tv: number;
   exp: number;
 }
 
@@ -20,26 +22,38 @@ interface FirebaseRuntimeConfig {
   firestoreDatabaseId: string;
 }
 
-export function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${derived}`;
+function scryptAsync(password: string, salt: string, keylen: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, keylen, (err, derivedKey) => {
+      if (err) {
+        reject(err);
+        return;
+      }
+      resolve(derivedKey);
+    });
+  });
 }
 
-export function verifyPassword(password: string, storedHash: string): boolean {
+export async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = await scryptAsync(password, salt, 64);
+  return `${salt}:${derived.toString('hex')}`;
+}
+
+export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
   const [salt, key] = storedHash.split(':');
   if (!salt || !key) return false;
-  const derived = crypto.scryptSync(password, salt, 64);
+  const derived = await scryptAsync(password, salt, 64);
   const keyBuf = Buffer.from(key, 'hex');
   if (derived.length !== keyBuf.length) return false;
   return crypto.timingSafeEqual(derived, keyBuf);
 }
 
-export function verifyAdminPasscode(
+export async function verifyAdminPasscode(
   inputPasscode: string,
   envPasscode?: string,
   storedAdminHash?: string | null
-): boolean {
+): Promise<boolean> {
   if (!inputPasscode || typeof inputPasscode !== 'string') return false;
   const cleanEnv = (envPasscode || '').trim();
   if (cleanEnv) {
@@ -55,30 +69,85 @@ export function verifyAdminPasscode(
   return false;
 }
 
-export function signToken(payload: Omit<TokenPayload, 'exp'>): string {
+export function verifyConstantTimeSecret(input: string, expected: string): boolean {
+  if (!input || !expected) return false;
+  const ephemeralKey = crypto.randomBytes(32);
+  const a = crypto.createHmac('sha256', ephemeralKey).update(input).digest();
+  const b = crypto.createHmac('sha256', ephemeralKey).update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+export function signToken(
+  payload: Omit<TokenPayload, 'exp' | 'tv'> & { tv?: number },
+  opts?: { ttlMs?: number; secret?: string }
+): string {
+  const ttlMs = opts?.ttlMs ?? 1000 * 60 * 60 * 24 * 7;
+  const secret = opts?.secret ?? SESSION_SECRET;
   const fullPayload: TokenPayload = {
-    ...payload,
-    exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
+    uid: payload.uid,
+    email: payload.email,
+    role: payload.role,
+    tv: typeof payload.tv === 'number' && Number.isInteger(payload.tv) ? payload.tv : 0,
+    exp: Date.now() + ttlMs,
   };
   const encoded = Buffer.from(JSON.stringify(fullPayload)).toString('base64url');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
   return `${encoded}.${sig}`;
 }
 
-export function verifyToken(token: string): TokenPayload | null {
+export function verifyToken(
+  token: string,
+  opts?: {
+    secret?: string;
+    now?: number;
+    checkStoreVersion?: boolean;
+    resolveTokenVersion?: (uid: string, role: 'student' | 'admin') => number | null | undefined;
+  }
+): TokenPayload | null {
+  if (!token || typeof token !== 'string') return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
-  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+  const secret = opts?.secret ?? SESSION_SECRET;
+  const expectedSig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
   const sigBuf = Buffer.from(sig);
   const expBuf = Buffer.from(expectedSig);
   if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
     return null;
   }
   try {
-    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf-8')) as TokenPayload;
-    if (!parsed.uid || parsed.exp < Date.now()) return null;
-    return parsed;
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf-8')) as Partial<TokenPayload>;
+    const now = opts?.now ?? Date.now();
+    if (!parsed.uid || (parsed.role !== 'student' && parsed.role !== 'admin') || typeof parsed.exp !== 'number' || parsed.exp < now) {
+      return null;
+    }
+    const tokenTv = typeof parsed.tv === 'number' && Number.isInteger(parsed.tv) ? parsed.tv : 0;
+
+    if (opts?.resolveTokenVersion) {
+      const expectedTv = opts.resolveTokenVersion(parsed.uid, parsed.role);
+      if (expectedTv === null) return null;
+      if (typeof expectedTv === 'number' && tokenTv !== expectedTv) return null;
+    } else if (opts?.checkStoreVersion !== false) {
+      const store = readStore();
+      if (parsed.role === 'admin' && parsed.uid === 'admin-root') {
+        if (tokenTv !== (store.adminTokenVersion ?? 0)) {
+          return null;
+        }
+      } else {
+        const user = store.users.find((u) => u.id === parsed.uid);
+        if (user && tokenTv !== (user.tokenVersion ?? 0)) {
+          return null;
+        }
+      }
+    }
+
+    return {
+      uid: parsed.uid,
+      email: typeof parsed.email === 'string' ? parsed.email : '',
+      role: parsed.role,
+      tv: tokenTv,
+      exp: parsed.exp,
+    };
   } catch {
     return null;
   }
@@ -259,6 +328,7 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<TokenPaylo
       uid,
       email: payload.email || '',
       role: isAdmin ? 'admin' : 'student',
+      tv: 0,
       exp: payload.exp * 1000,
     };
   } catch {
@@ -266,22 +336,23 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<TokenPaylo
   }
 }
 
-export function extractUserKeyForRateLimit(req: AuthRequest): string | null {
+export async function resolveVerifiedUserKey(req: AuthRequest): Promise<string | null> {
   if (req.authUser?.uid) return req.authUser.uid;
   const extracted = extractAuthToken(req);
   if (!extracted) return null;
+
   const local = verifyToken(extracted.token);
-  if (local?.uid) return local.uid;
-  // Best-effort lightweight JWT sub extraction for Firebase tokens without blocking rate limiter
-  const parts = extracted.token.split('.');
-  if (parts.length === 3) {
-    try {
-      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as { sub?: unknown };
-      if (typeof payload.sub === 'string' && payload.sub.trim()) {
-        return `fb:${payload.sub.trim()}`;
-      }
-    } catch {
-      return null;
+  if (local?.uid) {
+    req.authUser = local;
+    return local.uid;
+  }
+
+  // Only accept Firebase tokens after full cryptographic RS256 verification — never trust unverified JWT payloads
+  if (extracted.token.split('.').length === 3) {
+    const verifiedFb = await verifyFirebaseIdToken(extracted.token);
+    if (verifiedFb?.uid) {
+      req.authUser = verifiedFb;
+      return `fb:${verifiedFb.uid}`;
     }
   }
   return null;
@@ -298,12 +369,24 @@ export function requireAuth(req: AuthRequest, res: Response, next: NextFunction)
     res.status(403).json({ error: 'Invalid request origin.' });
     return;
   }
-  const payload = verifyToken(extracted.token);
-  if (payload) {
-    req.authUser = payload;
+
+  const localPayload = verifyToken(extracted.token, {
+    resolveTokenVersion: (uid, role) => {
+      const store = readStore();
+      if (role === 'admin' && uid === 'admin-root') {
+        return store.adminTokenVersion ?? 0;
+      }
+      const user = store.users.find((u) => u.id === uid);
+      return user ? user.tokenVersion ?? 0 : null;
+    },
+  });
+
+  if (localPayload) {
+    req.authUser = localPayload;
     next();
     return;
   }
+
   verifyFirebaseIdToken(extracted.token)
     .then((fbPayload) => {
       if (!fbPayload) {

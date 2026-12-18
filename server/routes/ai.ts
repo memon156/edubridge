@@ -11,7 +11,7 @@ import {
   markPrimaryModelCooldown,
   withExponentialBackoff,
 } from '../services/gemini';
-import { logSystemError, readStore, writeStore } from '../services/store';
+import { logSystemError, mutateStore } from '../services/store';
 import { logger } from '../utils/logger';
 import { clampInt } from '../utils/validation';
 
@@ -198,11 +198,11 @@ aiRouter.post('/api/ai/tutor', rateLimitAi, async (req, res) => {
     : effectivePrompt;
 
   try {
-    const store = readStore();
-    store.aiUsage.totalRequests += 1;
-    store.aiUsage.lastRequestAt = new Date().toISOString();
-    store.aiUsage.bySubject[subjectLabel] = (store.aiUsage.bySubject[subjectLabel] || 0) + 1;
-    writeStore(store);
+    await mutateStore((store) => {
+      store.aiUsage.totalRequests += 1;
+      store.aiUsage.lastRequestAt = new Date().toISOString();
+      store.aiUsage.bySubject[subjectLabel] = (store.aiUsage.bySubject[subjectLabel] || 0) + 1;
+    });
   } catch {
     // Non-fatal metric update
   }

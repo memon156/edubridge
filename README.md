@@ -20,10 +20,11 @@
 .
 ├── server/                     # Modular Express backend (compiled to dist-server/ via esbuild)
 │   ├── config/env.ts           # Env vars, runtime dirs, fail-fast production SESSION_SECRET guard
-│   ├── middleware/             # Helmet, CORS, adaptive JSON limits, scrypt auth, IP/user rate limits
+│   ├── middleware/             # Helmet (CSP/X-Frame-Options in prod), CORS, async scrypt auth, rate limits
 │   ├── routes/                 # Modular routers (health, auth, student, papers, textbooks, pdfJobs, admin, ai)
-│   ├── services/               # Store persistence, disk/chunk storage, PDF worker, Gemini retries/fallback
+│   ├── services/               # Atomic serialized store, disk/chunk storage, PDF worker, Gemini retries/fallback
 │   ├── utils/                  # Structured secret-redacting logger & input/PDF validators
+│   ├── examEngine.ts           # Board exam assembly, adaptive engine & question bank routes
 │   └── index.ts                # Express + Vite/dist entry point
 ├── src/                        # React 19 + TypeScript + Tailwind v4 frontend
 │   ├── components/             # Exam hall, calculators, PDF reader, admin panels, layout
@@ -32,7 +33,7 @@
 │   ├── lib/                    # Firebase SDK client & Firestore sync helpers
 │   ├── pages/                  # Learning modules, AI Tutor, Admin Console
 │   └── utils/                  # Pure XP/achievement helpers & PDF utilities
-├── docs/                       # Architecture & security documentation (security_spec.md)
+├── docs/                       # Architecture, exhibition, and security documentation
 ├── firestore.rules             # Default-deny, owner-isolated, schema-validated Firestore rules
 └── firebase-blueprint.json     # Firestore schema documentation
 ```
@@ -57,11 +58,16 @@ The Express + Vite app starts on `http://localhost:3000`. On first run, `data/st
 ```bash
 export NODE_ENV=production
 export SESSION_SECRET="replace-with-a-random-secret-of-at-least-32-characters"
+# Configure either a permanent ADMIN_PASSCODE or a one-time ADMIN_SETUP_TOKEN for first-time bootstrap:
+export ADMIN_PASSCODE="replace-with-a-strong-admin-passcode"
+# Or, to bootstrap once via POST /api/auth/admin-bootstrap with { passcode, setupToken }:
+# export ADMIN_SETUP_TOKEN="replace-with-a-one-time-setup-token"
 npm run build
 npm start
 ```
 - `npm run build` builds the Vite client into `dist/` and bundles `server/index.ts` via `esbuild` into `dist-server/index.js`.
 - `npm start` executes `node dist-server/index.js` without runtime `tsx`.
+- In production (`NODE_ENV=production`), `SESSION_SECRET` (>= 32 chars) is mandatory at startup, and `/api/auth/admin-bootstrap` returns `403` unless a matching one-time `ADMIN_SETUP_TOKEN` is supplied (while `ADMIN_PASSCODE` is unset).
 
 ### Verification Scripts
 | Script | Purpose |
@@ -75,6 +81,7 @@ npm start
 
 ## Security & Documentation
 - [Firestore Security Specification](docs/security_spec.md)
+- [Exhibition Presentation Guide](docs/EXHIBITION_GUIDE.md)
 - [Pre-Upgrade Manifest](docs/pre-upgrade-manifest.json)
 - [Contributing Guide](CONTRIBUTING.md)
 - [License (MIT)](LICENSE)

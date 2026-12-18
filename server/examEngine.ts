@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import type { Express, RequestHandler } from 'express';
 import { GoogleGenAI } from '@google/genai';
-import { CHAPTERS, MCQ_BANK, SOLVED_QA, SUBJECT_META } from '../data/curriculum';
+import { CHAPTERS, MCQ_BANK, SOLVED_QA, SUBJECT_META } from '../src/data/curriculum';
 import {
   buildExamPaperAssembly,
   calculateBiseGrade,
@@ -12,7 +12,7 @@ import {
   nextAdaptiveDifficulty,
   selectAdaptiveMcq,
   type ExamDifficultyMode,
-} from '../data/examBlueprints';
+} from '../src/data/examBlueprints';
 import type {
   BoardExamMode,
   BoardName,
@@ -27,7 +27,7 @@ import type {
   SolvedQuestion,
   SubjectId,
   SubjectMetaItem,
-} from '../types/edu';
+} from '../src/types/edu';
 
 export interface ExamSessionRecord {
   token: string;

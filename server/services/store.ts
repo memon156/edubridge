@@ -11,6 +11,7 @@ export interface StoredUser {
   role: 'student' | 'admin';
   passwordHash: string;
   recoveryHash?: string;
+  tokenVersion: number;
   classLevel: '9' | '10';
   board: string;
   avatarUrl?: string;
@@ -238,6 +239,7 @@ export interface StoreSchema {
   systemErrors: StoredSystemError[];
   adminSettings: AdminSettings;
   adminHash: string | null;
+  adminTokenVersion: number;
   contactMessages: Array<{
     id: string;
     name: string;
@@ -341,127 +343,261 @@ export function createEmptyStore(): StoreSchema {
     systemErrors: [],
     adminSettings: { ...DEFAULT_ADMIN_SETTINGS },
     adminHash: null,
+    adminTokenVersion: 0,
     contactMessages: [],
   };
+}
+
+let cachedStoreSnapshot: StoreSchema | null = null;
+let cachedPdfJobsSnapshot: StoredPdfUploadJob[] | null = null;
+let storeWriteQueue: Promise<void> = Promise.resolve();
+let pdfJobsWriteQueue: Promise<void> = Promise.resolve();
+
+async function atomicWriteFile(targetPath: string, content: string): Promise<void> {
+  await fs.promises.mkdir(DATA_DIR, { recursive: true });
+  const tmpPath = `${targetPath}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  await fs.promises.writeFile(tmpPath, content, 'utf-8');
+  await fs.promises.rename(tmpPath, targetPath);
+}
+
+function atomicWriteFileSync(targetPath: string, content: string): void {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmpPath = `${targetPath}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  fs.writeFileSync(tmpPath, content, 'utf-8');
+  fs.renameSync(tmpPath, targetPath);
 }
 
 export function initStore(): void {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(STORE_PATH)) {
-    writeStore(createEmptyStore());
+    const empty = createEmptyStore();
+    cachedStoreSnapshot = empty;
+    atomicWriteFileSync(STORE_PATH, JSON.stringify(empty, null, 2));
   }
   if (!fs.existsSync(PDF_JOBS_PATH)) {
-    writePdfJobs([]);
+    cachedPdfJobsSnapshot = [];
+    atomicWriteFileSync(PDF_JOBS_PATH, '[]');
   }
 }
 
-export function readStore(): StoreSchema {
+function normalizeStore(parsed: Partial<StoreSchema>): StoreSchema {
+  const mergedAdminSettings =
+    parsed.adminSettings && typeof parsed.adminSettings === 'object'
+      ? {
+          ...DEFAULT_ADMIN_SETTINGS,
+          ...parsed.adminSettings,
+          maxAiRequestsPerMinute: clampInt(parsed.adminSettings.maxAiRequestsPerMinute, 5, 200, 25),
+        }
+      : { ...DEFAULT_ADMIN_SETTINGS };
+
+  const normalizedUsers = Array.isArray(parsed.users)
+    ? parsed.users.map((u) => ({
+        ...u,
+        tokenVersion:
+          typeof u.tokenVersion === 'number' && Number.isInteger(u.tokenVersion) && u.tokenVersion >= 0
+            ? u.tokenVersion
+            : 0,
+      }))
+    : [];
+
+  return {
+    users: normalizedUsers,
+    subjects: Array.isArray(parsed.subjects) ? parsed.subjects : [],
+    chapters: Array.isArray(parsed.chapters) ? parsed.chapters : [],
+    textbooks: Array.isArray(parsed.textbooks) ? parsed.textbooks : [],
+    uploadedNotes: Array.isArray(parsed.uploadedNotes) ? parsed.uploadedNotes : [],
+    adminNotes: Array.isArray(parsed.adminNotes) ? parsed.adminNotes : [],
+    shortLongQuestions: Array.isArray(parsed.shortLongQuestions) ? parsed.shortLongQuestions : [],
+    adminDiagrams: Array.isArray(parsed.adminDiagrams) ? parsed.adminDiagrams : [],
+    notes: Array.isArray(parsed.notes) ? parsed.notes : [],
+    customPapers: Array.isArray(parsed.customPapers) ? parsed.customPapers : [],
+    quizzes: Array.isArray(parsed.quizzes) ? parsed.quizzes : [],
+    adminMcqs: Array.isArray(parsed.adminMcqs) ? parsed.adminMcqs : [],
+    customExams: Array.isArray(parsed.customExams) ? parsed.customExams : [],
+    dailyChallengeOverrides:
+      parsed.dailyChallengeOverrides && typeof parsed.dailyChallengeOverrides === 'object'
+        ? parsed.dailyChallengeOverrides
+        : {},
+    gamificationConfig:
+      parsed.gamificationConfig && typeof parsed.gamificationConfig === 'object'
+        ? {
+            ...DEFAULT_GAMIFICATION_CONFIG,
+            ...parsed.gamificationConfig,
+            achievementRules: Array.isArray(parsed.gamificationConfig.achievementRules)
+              ? parsed.gamificationConfig.achievementRules
+              : DEFAULT_ACHIEVEMENT_RULES,
+          }
+        : { ...DEFAULT_GAMIFICATION_CONFIG },
+    chapterResources: Array.isArray(parsed.chapterResources) ? parsed.chapterResources : [],
+    diagramNotes: Array.isArray(parsed.diagramNotes) ? parsed.diagramNotes : [],
+    quizResults: Array.isArray(parsed.quizResults) ? parsed.quizResults : [],
+    studyProgress: Array.isArray(parsed.studyProgress) ? parsed.studyProgress : [],
+    savedMaterials: Array.isArray(parsed.savedMaterials) ? parsed.savedMaterials : [],
+    aiConversations: Array.isArray(parsed.aiConversations) ? parsed.aiConversations : [],
+    aiUsage:
+      parsed.aiUsage && typeof parsed.aiUsage === 'object'
+        ? {
+            totalRequests: Number(parsed.aiUsage.totalRequests) || 0,
+            lastRequestAt: parsed.aiUsage.lastRequestAt || null,
+            bySubject:
+              parsed.aiUsage.bySubject && typeof parsed.aiUsage.bySubject === 'object'
+                ? parsed.aiUsage.bySubject
+                : {},
+          }
+        : { totalRequests: 0, lastRequestAt: null, bySubject: {} },
+    systemErrors: Array.isArray(parsed.systemErrors) ? parsed.systemErrors : [],
+    adminSettings: mergedAdminSettings,
+    adminHash: typeof parsed.adminHash === 'string' ? parsed.adminHash : null,
+    adminTokenVersion:
+      typeof parsed.adminTokenVersion === 'number' &&
+      Number.isInteger(parsed.adminTokenVersion) &&
+      parsed.adminTokenVersion >= 0
+        ? parsed.adminTokenVersion
+        : 0,
+    contactMessages: Array.isArray(parsed.contactMessages) ? parsed.contactMessages : [],
+  };
+}
+
+function readStoreFromDiskOrCache(): StoreSchema {
+  if (cachedStoreSnapshot) {
+    return structuredClone(cachedStoreSnapshot);
+  }
   try {
     if (fs.existsSync(STORE_PATH)) {
       const raw = fs.readFileSync(STORE_PATH, 'utf-8');
       const parsed = JSON.parse(raw) as Partial<StoreSchema>;
-      const mergedAdminSettings =
-        parsed.adminSettings && typeof parsed.adminSettings === 'object'
-          ? {
-              ...DEFAULT_ADMIN_SETTINGS,
-              ...parsed.adminSettings,
-              maxAiRequestsPerMinute: clampInt(parsed.adminSettings.maxAiRequestsPerMinute, 5, 200, 25),
-            }
-          : { ...DEFAULT_ADMIN_SETTINGS };
-
-      return {
-        users: Array.isArray(parsed.users) ? parsed.users : [],
-        subjects: Array.isArray(parsed.subjects) ? parsed.subjects : [],
-        chapters: Array.isArray(parsed.chapters) ? parsed.chapters : [],
-        textbooks: Array.isArray(parsed.textbooks) ? parsed.textbooks : [],
-        uploadedNotes: Array.isArray(parsed.uploadedNotes) ? parsed.uploadedNotes : [],
-        adminNotes: Array.isArray(parsed.adminNotes) ? parsed.adminNotes : [],
-        shortLongQuestions: Array.isArray(parsed.shortLongQuestions) ? parsed.shortLongQuestions : [],
-        adminDiagrams: Array.isArray(parsed.adminDiagrams) ? parsed.adminDiagrams : [],
-        notes: Array.isArray(parsed.notes) ? parsed.notes : [],
-        customPapers: Array.isArray(parsed.customPapers) ? parsed.customPapers : [],
-        quizzes: Array.isArray(parsed.quizzes) ? parsed.quizzes : [],
-        adminMcqs: Array.isArray(parsed.adminMcqs) ? parsed.adminMcqs : [],
-        customExams: Array.isArray(parsed.customExams) ? parsed.customExams : [],
-        dailyChallengeOverrides:
-          parsed.dailyChallengeOverrides && typeof parsed.dailyChallengeOverrides === 'object'
-            ? parsed.dailyChallengeOverrides
-            : {},
-        gamificationConfig:
-          parsed.gamificationConfig && typeof parsed.gamificationConfig === 'object'
-            ? {
-                ...DEFAULT_GAMIFICATION_CONFIG,
-                ...parsed.gamificationConfig,
-                achievementRules: Array.isArray(parsed.gamificationConfig.achievementRules)
-                  ? parsed.gamificationConfig.achievementRules
-                  : DEFAULT_ACHIEVEMENT_RULES,
-              }
-            : { ...DEFAULT_GAMIFICATION_CONFIG },
-        chapterResources: Array.isArray(parsed.chapterResources) ? parsed.chapterResources : [],
-        diagramNotes: Array.isArray(parsed.diagramNotes) ? parsed.diagramNotes : [],
-        quizResults: Array.isArray(parsed.quizResults) ? parsed.quizResults : [],
-        studyProgress: Array.isArray(parsed.studyProgress) ? parsed.studyProgress : [],
-        savedMaterials: Array.isArray(parsed.savedMaterials) ? parsed.savedMaterials : [],
-        aiConversations: Array.isArray(parsed.aiConversations) ? parsed.aiConversations : [],
-        aiUsage:
-          parsed.aiUsage && typeof parsed.aiUsage === 'object'
-            ? {
-                totalRequests: Number(parsed.aiUsage.totalRequests) || 0,
-                lastRequestAt: parsed.aiUsage.lastRequestAt || null,
-                bySubject:
-                  parsed.aiUsage.bySubject && typeof parsed.aiUsage.bySubject === 'object'
-                    ? parsed.aiUsage.bySubject
-                    : {},
-              }
-            : { totalRequests: 0, lastRequestAt: null, bySubject: {} },
-        systemErrors: Array.isArray(parsed.systemErrors) ? parsed.systemErrors : [],
-        adminSettings: mergedAdminSettings,
-        adminHash: typeof parsed.adminHash === 'string' ? parsed.adminHash : null,
-        contactMessages: Array.isArray(parsed.contactMessages) ? parsed.contactMessages : [],
-      };
+      const normalized = normalizeStore(parsed);
+      cachedStoreSnapshot = normalized;
+      return structuredClone(normalized);
     }
   } catch (err) {
     console.error('Failed to read local store:', err);
   }
-  return createEmptyStore();
+  const empty = createEmptyStore();
+  cachedStoreSnapshot = empty;
+  return structuredClone(empty);
+}
+
+export function resetStoreCacheForTests(): void {
+  cachedStoreSnapshot = null;
+  cachedPdfJobsSnapshot = null;
+}
+
+export function readStore(): StoreSchema {
+  return readStoreFromDiskOrCache();
+}
+
+export function enqueueStoreTask<T>(task: () => Promise<T>): Promise<T> {
+  const run = storeWriteQueue.then(task, task);
+  storeWriteQueue = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
+export async function writeStoreAsync(data: StoreSchema): Promise<void> {
+  return enqueueStoreTask(async () => {
+    const normalized = normalizeStore(data);
+    const payload = JSON.stringify(normalized, null, 2);
+    cachedStoreSnapshot = structuredClone(normalized);
+    await atomicWriteFile(STORE_PATH, payload);
+  });
+}
+
+export async function mutateStore<T>(
+  mutator: (store: StoreSchema) => T | Promise<T>
+): Promise<T> {
+  return enqueueStoreTask(async () => {
+    const store = readStoreFromDiskOrCache();
+    const result = await mutator(store);
+    const normalized = normalizeStore(store);
+    const payload = JSON.stringify(normalized, null, 2);
+    cachedStoreSnapshot = structuredClone(normalized);
+    await atomicWriteFile(STORE_PATH, payload);
+    return result;
+  });
 }
 
 export function writeStore(data: StoreSchema): void {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmpPath = `${STORE_PATH}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
-  fs.renameSync(tmpPath, STORE_PATH);
+  const normalized = normalizeStore(data);
+  const payload = JSON.stringify(normalized, null, 2);
+  cachedStoreSnapshot = structuredClone(normalized);
+  void enqueueStoreTask(async () => {
+    await atomicWriteFile(STORE_PATH, payload);
+  });
 }
 
-export function readPdfJobs(): StoredPdfUploadJob[] {
+function readPdfJobsFromDiskOrCache(): StoredPdfUploadJob[] {
+  if (cachedPdfJobsSnapshot) {
+    return structuredClone(cachedPdfJobsSnapshot);
+  }
   try {
     if (fs.existsSync(PDF_JOBS_PATH)) {
       const parsed = JSON.parse(fs.readFileSync(PDF_JOBS_PATH, 'utf-8'));
-      if (Array.isArray(parsed)) return parsed as StoredPdfUploadJob[];
+      if (Array.isArray(parsed)) {
+        cachedPdfJobsSnapshot = parsed as StoredPdfUploadJob[];
+        return structuredClone(cachedPdfJobsSnapshot);
+      }
     }
   } catch (err) {
     console.error('Failed to read PDF jobs registry:', err);
   }
+  cachedPdfJobsSnapshot = [];
   return [];
 }
 
+export function readPdfJobs(): StoredPdfUploadJob[] {
+  return readPdfJobsFromDiskOrCache();
+}
+
+export function enqueuePdfJobsTask<T>(task: () => Promise<T>): Promise<T> {
+  const run = pdfJobsWriteQueue.then(task, task);
+  pdfJobsWriteQueue = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
+export async function writePdfJobsAsync(jobs: StoredPdfUploadJob[]): Promise<void> {
+  return enqueuePdfJobsTask(async () => {
+    const snapshot = structuredClone(jobs);
+    const payload = JSON.stringify(snapshot, null, 2);
+    cachedPdfJobsSnapshot = snapshot;
+    await atomicWriteFile(PDF_JOBS_PATH, payload);
+  });
+}
+
 export function writePdfJobs(jobs: StoredPdfUploadJob[]): void {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmpPath = `${PDF_JOBS_PATH}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(jobs, null, 2), 'utf-8');
-  fs.renameSync(tmpPath, PDF_JOBS_PATH);
+  const snapshot = structuredClone(jobs);
+  const payload = JSON.stringify(snapshot, null, 2);
+  cachedPdfJobsSnapshot = snapshot;
+  void enqueuePdfJobsTask(async () => {
+    await atomicWriteFile(PDF_JOBS_PATH, payload);
+  });
+}
+
+export async function upsertPdfJobAsync(job: StoredPdfUploadJob): Promise<StoredPdfUploadJob> {
+  return enqueuePdfJobsTask(async () => {
+    const jobs = readPdfJobsFromDiskOrCache();
+    const next = [job, ...jobs.filter((j) => j.id !== job.id)];
+    const payload = JSON.stringify(next, null, 2);
+    cachedPdfJobsSnapshot = structuredClone(next);
+    await atomicWriteFile(PDF_JOBS_PATH, payload);
+    return job;
+  });
 }
 
 export function upsertPdfJob(job: StoredPdfUploadJob): StoredPdfUploadJob {
-  const jobs = readPdfJobs();
+  const jobs = readPdfJobsFromDiskOrCache();
   const next = [job, ...jobs.filter((j) => j.id !== job.id)];
   writePdfJobs(next);
   return job;
 }
 
 export function logSystemError(route: string, message: string, severity: 'warn' | 'error' = 'error'): void {
-  try {
-    const store = readStore();
+  void mutateStore((store) => {
     store.systemErrors.unshift({
       id: `err-${crypto.randomUUID().slice(0, 8)}`,
       timestamp: new Date().toISOString(),
@@ -470,10 +606,9 @@ export function logSystemError(route: string, message: string, severity: 'warn' 
       severity,
     });
     store.systemErrors = store.systemErrors.slice(0, 100);
-    writeStore(store);
-  } catch {
+  }).catch(() => {
     // Logging should never throw
-  }
+  });
 }
 
 export function isPublicStatus(status?: unknown): boolean {

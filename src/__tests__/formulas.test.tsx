@@ -37,11 +37,12 @@ describe('evaluateFormula', () => {
     }
   });
 
-  it('computes Newton Second Law, Ohm Law, Kinetic Energy, Wave Speed, and Kinematics', () => {
+  it('computes Newton Second Law, Ohm Law, Average Speed, Kinetic Energy, Wave Speed, and Kinematics', () => {
     expect(evaluateFormula('newton-second', { m: 5, a: 3 }).primaryValue).toBe('15 N');
     const ohm = evaluateFormula('ohms-law', { I: 2, R: 6 });
     expect(ohm.primaryValue).toBe('12 V');
     expect(ohm.breakdown[1]).toContain('24 W');
+    expect(evaluateFormula('average-speed', { d: 150, t: 10 }).primaryValue).toBe('15 m/s');
     expect(evaluateFormula('kinetic-energy', { m: 4, v: 5 }).primaryValue).toBe('50 J');
     expect(evaluateFormula('wave-speed', { f: 440, 'λ': 0.78 }).primaryValue).toBe('343.2 m/s');
     const kin = evaluateFormula('kinematics-velocity', { u: 10, a: 4, t: 5 });

@@ -74,37 +74,17 @@ export function resolveSessionSecret(opts?: {
   envSecret?: string;
   isProduction?: boolean;
   dataDir?: string;
-  strict?: boolean;
 }): string {
   const isProd = opts?.isProduction ?? IS_PRODUCTION;
-  const strictMode = opts?.strict ?? process.env.REQUIRE_SESSION_SECRET === 'true';
   const configured = (opts?.envSecret ?? process.env.SESSION_SECRET ?? '').trim();
 
   if (configured.length >= 32) {
     return configured;
   }
 
-  if (configured.length > 0 && configured.length < 32) {
-    throw new Error(
-      'FATAL: SESSION_SECRET environment variable must be at least 32 characters when set.'
-    );
-  }
-
-  if (isProd && strictMode) {
-    throw new Error(
-      'FATAL: SESSION_SECRET environment variable (minimum 32 characters) must be configured when NODE_ENV=production and REQUIRE_SESSION_SECRET=true.'
-    );
-  }
-
   if (isProd) {
-    console.warn(
-      JSON.stringify({
-        ts: new Date().toISOString(),
-        level: 'warn',
-        event: 'session_secret_auto_generated',
-        message:
-          'SESSION_SECRET is not configured in production; using an auto-generated signing secret. Set SESSION_SECRET (>=32 chars) for multi-instance session persistence.',
-      })
+    throw new Error(
+      'FATAL: SESSION_SECRET environment variable (minimum 32 characters) must be configured when NODE_ENV=production.'
     );
   }
 

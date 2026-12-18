@@ -1,7 +1,7 @@
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
-import { registerExamEngineRoutes, type ExamEngineStoreSlice } from '../src/server/examEngine';
+import { registerExamEngineRoutes, type ExamEngineStoreSlice } from './examEngine';
 import {
   DATA_DIR,
   ensureRuntimeDirectories,

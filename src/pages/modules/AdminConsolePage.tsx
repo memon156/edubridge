@@ -130,9 +130,15 @@ export const AdminConsolePage: React.FC = () => {
   const [statusMsg, setStatusMsg] = useState('');
   const [loadingOverview, setLoadingOverview] = useState(false);
   const [overview, setOverview] = useState<AdminOverview | null>(null);
-  const [adminStatusInfo, setAdminStatusInfo] = useState<{ configured: boolean; usesEnvPasscode: boolean } | null>(null);
+  const [adminStatusInfo, setAdminStatusInfo] = useState<{
+    configured: boolean;
+    usesEnvPasscode: boolean;
+    requiresSetupTokenInProd?: boolean;
+    bootstrapAllowed?: boolean;
+  } | null>(null);
   const [passcodeInput, setPasscodeInput] = useState('');
   const [confirmPasscodeInput, setConfirmPasscodeInput] = useState('');
+  const [setupTokenInput, setSetupTokenInput] = useState('');
   const [showPasscode, setShowPasscode] = useState(false);
   const [passcodeBusy, setPasscodeBusy] = useState(false);
   const [passcodeErr, setPasscodeErr] = useState('');
@@ -177,13 +183,24 @@ export const AdminConsolePage: React.FC = () => {
     let active = true;
     fetch('/api/auth/admin-status')
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: { configured?: boolean; usesEnvPasscode?: boolean } | null) => {
-        if (!active || !data) return;
-        setAdminStatusInfo({
-          configured: Boolean(data.configured),
-          usesEnvPasscode: Boolean(data.usesEnvPasscode),
-        });
-      })
+      .then(
+        (
+          data: {
+            configured?: boolean;
+            usesEnvPasscode?: boolean;
+            requiresSetupTokenInProd?: boolean;
+            bootstrapAllowed?: boolean;
+          } | null
+        ) => {
+          if (!active || !data) return;
+          setAdminStatusInfo({
+            configured: Boolean(data.configured),
+            usesEnvPasscode: Boolean(data.usesEnvPasscode),
+            requiresSetupTokenInProd: Boolean(data.requiresSetupTokenInProd),
+            bootstrapAllowed: data.bootstrapAllowed,
+          });
+        }
+      )
       .catch(() => {});
     return () => {
       active = false;
@@ -479,19 +496,33 @@ export const AdminConsolePage: React.FC = () => {
     if (passcodeBusy) return;
     setPasscodeErr('');
     const isSetupMode = adminStatusInfo ? !adminStatusInfo.configured : false;
-    if (passcodeInput.trim().length < 6) {
-      setPasscodeErr('Administrator passcode must be at least 6 characters.');
+    const minLen = isSetupMode ? 8 : 1;
+    if (passcodeInput.trim().length < minLen) {
+      setPasscodeErr(
+        isSetupMode
+          ? 'Administrator passcode must be at least 8 characters.'
+          : 'Administrator passcode is required.'
+      );
       return;
     }
     if (isSetupMode && passcodeInput.trim() !== confirmPasscodeInput.trim()) {
       setPasscodeErr('Passcodes do not match. Please enter the same passcode twice.');
       return;
     }
+    if (isSetupMode && adminStatusInfo?.requiresSetupTokenInProd && !setupTokenInput.trim()) {
+      setPasscodeErr('One-time ADMIN_SETUP_TOKEN is required to bootstrap admin access in production.');
+      return;
+    }
     setPasscodeBusy(true);
     try {
-      await unlockAdminWithPasscode(passcodeInput.trim(), isSetupMode ? 'bootstrap' : 'login');
+      await unlockAdminWithPasscode(
+        passcodeInput.trim(),
+        isSetupMode ? 'bootstrap' : 'login',
+        setupTokenInput.trim() || undefined
+      );
       setPasscodeInput('');
       setConfirmPasscodeInput('');
+      setSetupTokenInput('');
       flash(isSetupMode ? 'Administrator passcode configured and unlocked.' : 'Admin Console unlocked.');
     } catch (err: unknown) {
       setPasscodeErr(err instanceof Error ? err.message : 'Unable to unlock Admin Console.');
@@ -1113,9 +1144,25 @@ export const AdminConsolePage: React.FC = () => {
           </div>
 
           <div className="space-y-3">
+            {isFirstTimeSetup && adminStatusInfo?.requiresSetupTokenInProd && (
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  One-Time Setup Token (<code className="font-mono">ADMIN_SETUP_TOKEN</code>)
+                </span>
+                <input
+                  type="password"
+                  value={setupTokenInput}
+                  onChange={(e) => setSetupTokenInput(e.target.value)}
+                  placeholder="Enter one-time ADMIN_SETUP_TOKEN from server env"
+                  required
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#28C7F7] focus:outline-none dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#F8FAFC]"
+                />
+              </label>
+            )}
+
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                {isFirstTimeSetup ? 'New Administrator Passcode (min 6 characters)' : 'Administrator Passcode'}
+                {isFirstTimeSetup ? 'New Administrator Passcode (min 8 characters)' : 'Administrator Passcode'}
               </span>
               <div className="relative">
                 <input
@@ -1124,7 +1171,7 @@ export const AdminConsolePage: React.FC = () => {
                   onChange={(e) => setPasscodeInput(e.target.value)}
                   placeholder={isFirstTimeSetup ? 'Create a strong admin passcode' : 'Enter admin passcode'}
                   required
-                  minLength={6}
+                  minLength={isFirstTimeSetup ? 8 : 1}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 pe-10 text-sm text-slate-900 focus:border-[#28C7F7] focus:outline-none dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#F8FAFC]"
                 />
                 <button
@@ -1149,7 +1196,7 @@ export const AdminConsolePage: React.FC = () => {
                   onChange={(e) => setConfirmPasscodeInput(e.target.value)}
                   placeholder="Re-enter administrator passcode"
                   required
-                  minLength={6}
+                  minLength={8}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#28C7F7] focus:outline-none dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#F8FAFC]"
                 />
               </label>

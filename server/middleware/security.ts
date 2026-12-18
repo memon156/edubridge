@@ -2,15 +2,73 @@ import cors from 'cors';
 import type { NextFunction, Request, Response } from 'express';
 import express from 'express';
 import helmet from 'helmet';
-import { ALLOWED_ORIGINS } from '../config/env';
+import { ALLOWED_ORIGINS, IS_PRODUCTION } from '../config/env';
 
 export function createHelmetMiddleware() {
+  if (!IS_PRODUCTION) {
+    return helmet({
+      // Relaxed only in development so Vite inline HMR scripts and AI Studio preview iframes load smoothly.
+      contentSecurityPolicy: false,
+      crossOriginEmbedderPolicy: false,
+      xFrameOptions: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    });
+  }
+
   return helmet({
-    // Disabled CSP / X-Frame-Options so Vite dev assets, PDF.js blob workers, and AI Studio preview iframes load cleanly.
-    contentSecurityPolicy: false,
     crossOriginEmbedderPolicy: false,
-    xFrameOptions: false,
-    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    crossOriginResourcePolicy: { policy: 'same-origin' },
+    xFrameOptions: { action: 'sameorigin' },
+    contentSecurityPolicy: {
+      useDefaults: true,
+      directives: {
+        defaultSrc: ["'self'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'self'"],
+        objectSrc: ["'self'", 'blob:'],
+        scriptSrc: [
+          "'self'",
+          "'unsafe-inline'",
+          'https://apis.google.com',
+          'https://www.gstatic.com',
+          'https://www.googletagmanager.com',
+        ],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
+        imgSrc: [
+          "'self'",
+          'data:',
+          'blob:',
+          'https://*.googleusercontent.com',
+          'https://www.gstatic.com',
+          'https://firebasestorage.googleapis.com',
+        ],
+        workerSrc: ["'self'", 'blob:'],
+        childSrc: ["'self'", 'blob:'],
+        frameSrc: [
+          "'self'",
+          'blob:',
+          'https://*.firebaseapp.com',
+          'https://accounts.google.com',
+          'https://apis.google.com',
+        ],
+        connectSrc: [
+          "'self'",
+          'blob:',
+          'data:',
+          'https://*.googleapis.com',
+          'https://*.firebaseio.com',
+          'wss://*.firebaseio.com',
+          'https://*.firebaseapp.com',
+          'https://firestore.googleapis.com',
+          'https://identitytoolkit.googleapis.com',
+          'https://securetoken.googleapis.com',
+          'https://firebaseinstallations.googleapis.com',
+          'https://www.googleapis.com',
+        ],
+      },
+    },
   });
 }
 

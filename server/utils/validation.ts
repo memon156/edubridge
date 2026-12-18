@@ -8,13 +8,13 @@ export function isValidEmail(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length <= 160 && EMAIL_RE.test(value.trim());
 }
 
-export function isValidPassword(value: unknown, minLen = 6, maxLen = 128): value is string {
+export function isValidPassword(value: unknown, minLen = 8, maxLen = 128): value is string {
   return typeof value === 'string' && value.length >= minLen && value.length <= maxLen;
 }
 
-export function isValidRecoveryPin(value: unknown): boolean {
+export function isValidRecoveryPin(value: unknown, minLen = 8, maxLen = 32): boolean {
   if (value === undefined || value === null || value === '') return true;
-  return typeof value === 'string' && value.trim().length >= 4 && value.trim().length <= 32;
+  return typeof value === 'string' && value.trim().length >= minLen && value.trim().length <= maxLen;
 }
 
 export function isValidHttpUrl(value: unknown, maxLen = 1000): value is string {

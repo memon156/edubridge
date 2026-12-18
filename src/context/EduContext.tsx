@@ -248,7 +248,7 @@ interface EduContextValue extends PersistedEduState {
   resetDemoData: () => void;
   setAuthSession: (session: AuthSession | null) => void;
   signInWithGoogleAccount: () => Promise<void>;
-  unlockAdminWithPasscode: (passcode: string, mode: 'login' | 'bootstrap') => Promise<void>;
+  unlockAdminWithPasscode: (passcode: string, mode: 'login' | 'bootstrap', setupToken?: string) => Promise<void>;
   lockAdminSession: () => void;
   signOut: () => Promise<void>;
   syncFromCloud: (token?: string) => Promise<void>;
@@ -934,12 +934,16 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await signInWithGoogle();
   }, []);
 
-  const unlockAdminWithPasscode = useCallback(async (passcode: string, mode: 'login' | 'bootstrap') => {
+  const unlockAdminWithPasscode = useCallback(async (passcode: string, mode: 'login' | 'bootstrap', setupToken?: string) => {
     const endpoint = mode === 'bootstrap' ? '/api/auth/admin-bootstrap' : '/api/auth/admin-login';
+    const payload =
+      mode === 'bootstrap' && setupToken && setupToken.trim()
+        ? { passcode: passcode.trim(), setupToken: setupToken.trim() }
+        : { passcode: passcode.trim() };
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ passcode: passcode.trim() }),
+      body: JSON.stringify(payload),
     });
     const data = (await res.json().catch(() => ({}))) as { token?: string; error?: string };
     if (!res.ok || !data.token) {

@@ -238,6 +238,10 @@ describe('gamification XP and achievement rules', () => {
     const second = awardUniqueXp(first.xp, first.xpHistory, { sourceKey: 'chapter:bio-1', label: 'Chapter 1', points: 25 });
     expect(second.awarded).toBe(false);
     expect(second.xp).toBe(25);
+
+    const zero = awardUniqueXp(first.xp, first.xpHistory, { sourceKey: 'bad-zero', label: 'Zero', points: 0 });
+    expect(zero.awarded).toBe(false);
+    expect(zero.xp).toBe(25);
   });
 
   it('unlocks enabled achievement badges once without double-crediting', () => {
@@ -304,5 +308,56 @@ describe('gamification XP and achievement rules', () => {
     );
     expect(resAgain.xp).toBe(res.xp);
     expect(resAgain.unlockedBadges).toHaveLength(4);
+  });
+
+  it('unlocks mathematics-master and perfect-score when enabled and criteria met', () => {
+    const fullConfig: GamificationRuleConfig = {
+      ...config,
+      achievementRules: [
+        ...config.achievementRules.map((r) => ({ ...r, enabled: true })),
+        { id: 'mathematics-master', title: 'Math Master', description: '80%+ Math', xpBonus: 50, icon: 'calculator', enabled: true },
+      ],
+    };
+    const res = evaluateAchievements(
+      {
+        xp: 0,
+        xpHistory: [],
+        unlockedBadges: [],
+        notifications: [],
+        completedChapterIds: [],
+        quizHistory: [
+          {
+            id: 'mq1',
+            date: '2026-01-02',
+            classLevel: '10',
+            subject: 'mathematics',
+            totalQuestions: 5,
+            correctCount: 4,
+            percentage: 80,
+            durationSeconds: 90,
+            timedMode: true,
+            missedQuestionIds: ['q5'],
+            weakTopics: ['Quadratic'],
+          },
+        ],
+        dailyChallenges: {
+          '2026-01-02': {
+            date: '2026-01-02',
+            questionIds: ['q1', 'q2'],
+            answers: { q1: 0, q2: 1 },
+            score: 2,
+            completed: true,
+            xpAwarded: 20,
+          },
+        },
+      },
+      fullConfig,
+      chapters
+    );
+    const badgeIds = res.unlockedBadges.map((b) => b.id);
+    expect(badgeIds).toContain('first-quiz');
+    expect(badgeIds).toContain('mathematics-master');
+    expect(badgeIds).toContain('perfect-score');
+    expect(res.xp).toBe(30 + 50 + 75);
   });
 });
