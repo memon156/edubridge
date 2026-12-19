@@ -5,10 +5,11 @@ import { useEdu } from '../../context/EduContext';
 import type { DiagramAnnotation, SubjectId } from '../../types/edu';
 
 export const DiagramStudioPage: React.FC = () => {
-  const { t, language, diagramNotes, allDiagrams } = useEdu();
+  const { t, language, diagramNotes, allDiagrams, lowBandwidth } = useEdu();
   const [subjectFilter, setSubjectFilter] = useState<'all' | SubjectId>('all');
   const [selectedId, setSelectedId] = useState<string>(allDiagrams[0]?.id || 'human-respiratory-system');
   const [selectedAnn, setSelectedAnn] = useState<DiagramAnnotation | null>(allDiagrams[0]?.annotations[0] || null);
+  const [loadedDiagramIds, setLoadedDiagramIds] = useState<Record<string, boolean>>({});
   const [zoom, setZoom] = useState(1);
   const [aiExplain, setAiExplain] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
@@ -301,16 +302,31 @@ export const DiagramStudioPage: React.FC = () => {
           )}
 
           <div className="overflow-auto rounded-xl border border-slate-200 bg-slate-50 dark:border-[#1E3554] p-2">
-            <div style={{ transform: `scale(${zoom})`, transformOrigin: 'center top', transition: 'transform 150ms ease' }}>
-              <ScientificSvgRenderer
-                diagram={activeDiagram}
-                selectedAnnotationId={selectedAnn?.id || null}
-                onSelectAnnotation={handleMarkerClick}
-                svgRef={svgRef}
-                quizMode={quizMode}
-                guessedAnnotationIds={guessedIds}
-              />
-            </div>
+            {lowBandwidth && !loadedDiagramIds[activeDiagram.id] ? (
+              <div className="flex flex-col items-center justify-center gap-3 py-16 px-4 text-center">
+                <p className="text-xs font-medium text-slate-600 dark:text-[#A8B7CA]">
+                  {language === 'ur' ? activeDiagram.titleUr : activeDiagram.title}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setLoadedDiagramIds((prev) => ({ ...prev, [activeDiagram.id]: true }))}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+                >
+                  {t('loadDiagramTap')}
+                </button>
+              </div>
+            ) : (
+              <div style={{ transform: `scale(${zoom})`, transformOrigin: 'center top', transition: lowBandwidth ? 'none' : 'transform 150ms ease' }}>
+                <ScientificSvgRenderer
+                  diagram={activeDiagram}
+                  selectedAnnotationId={selectedAnn?.id || null}
+                  onSelectAnnotation={handleMarkerClick}
+                  svgRef={svgRef}
+                  quizMode={quizMode}
+                  guessedAnnotationIds={guessedIds}
+                />
+              </div>
+            )}
           </div>
         </div>
 

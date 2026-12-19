@@ -25,6 +25,12 @@ import type {
   UploadedNotePdf,
 } from '../types/edu';
 import {
+  classifyPdfStorageError,
+  deletePdfFromFirebaseStorage,
+  isFirebaseStorageUrl,
+  uploadPdfToFirebaseStorage,
+} from '../utils/firebaseStoragePdf';
+import {
   computePdfFingerprint,
   deleteQueuedPdfBlob,
   formatFileSizeMb,
@@ -224,6 +230,7 @@ export const UploadProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const syncedCompletedIdsRef = useRef<Set<string>>(new Set());
   const notifiedCompletedIdsRef = useRef<Set<string>>(new Set());
   const extraFieldsByJobIdRef = useRef<Map<string, ExtraPublishedFields>>(new Map());
+  const liveFilesByJobIdRef = useRef<Map<string, File>>(new Map());
   const lastFilterRef = useRef<ServerJobFilterParams | undefined>(undefined);
   const uploadsRef = useRef<BackgroundUploadJob[]>(uploads);
   uploadsRef.current = uploads;
@@ -277,7 +284,59 @@ export const UploadProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       syncedCompletedIdsRef.current.add(job.id);
 
       try {
-        await syncPdfJobToFirestore(currentUser.uid, job);
+        let persistentPdfUrl = job.pdfUrl;
+        let persistentStoredName = job.storedFileName;
+        const alreadyInCloud = isFirebaseStorageUrl(job.pdfUrl);
+
+        if (!alreadyInCloud) {
+          const docType: PdfDocumentType =
+            job.publishedCollection === 'papers'
+              ? 'past-paper'
+              : job.publishedCollection === 'uploadedNotes'
+              ? 'notes'
+              : job.detectedType || (job.requestedType !== 'auto' ? job.requestedType : 'textbook');
+
+          const localFile =
+            liveFilesByJobIdRef.current.get(job.id) ||
+            (await getQueuedPdfBlob(job.id)) ||
+            (job.fingerprint ? await getQueuedPdfBlob(job.fingerprint) : null);
+
+          if (localFile) {
+            try {
+              const cloudRes = await uploadPdfToFirebaseStorage(localFile, {
+                docType,
+                docId: job.publishedDocId || job.id,
+                uploadedBy: currentUser.uid,
+              });
+              persistentPdfUrl = cloudRes.pdfUrl;
+              persistentStoredName = cloudRes.storagePath;
+              pushNotification({
+                title: 'Cloud PDF Saved',
+                message: `"${job.fileName}" is now stored persistently in Firebase Storage.`,
+                category: 'system',
+              });
+            } catch (storageErr: unknown) {
+              const classified = classifyPdfStorageError(storageErr);
+              if (!classified.isCancelled) {
+                pushNotification({
+                  title: 'Cloud Storage Fallback',
+                  message: `${classified.userMessage} Keeping server PDF URL for now.`,
+                  category: 'system',
+                });
+              }
+            } finally {
+              liveFilesByJobIdRef.current.delete(job.id);
+            }
+          }
+        }
+
+        const effectiveJob: PdfUploadJob = {
+          ...job,
+          ...(persistentPdfUrl ? { pdfUrl: persistentPdfUrl } : {}),
+          ...(persistentStoredName ? { storedFileName: persistentStoredName } : {}),
+        };
+
+        await syncPdfJobToFirestore(currentUser.uid, effectiveJob);
 
         const extra = extraFieldsByJobIdRef.current.get(job.id);
         if (job.publishedCollection === 'textbooks' && job.publishedDocId) {
@@ -288,6 +347,8 @@ export const UploadProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           if (found) {
             await publishTextbookToFirestore(currentUser.uid, {
               ...found,
+              ...(persistentPdfUrl ? { pdfUrl: persistentPdfUrl } : {}),
+              ...(persistentStoredName ? { storedFileName: persistentStoredName } : {}),
               titleUr: extra?.textbookExtra?.titleUr || found.titleUr || found.title,
               edition: extra?.textbookExtra?.edition || found.edition,
               officialPortalUrl: extra?.textbookExtra?.officialPortalUrl || found.officialPortalUrl,
@@ -310,6 +371,8 @@ export const UploadProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           if (found) {
             await publishPaperToFirestore(currentUser.uid, {
               ...found,
+              ...(persistentPdfUrl ? { url: persistentPdfUrl } : {}),
+              ...(persistentStoredName ? { storedFileName: persistentStoredName } : {}),
               examType: extra?.paperExtra?.examType || found.examType,
               verificationStatus: extra?.paperExtra?.verificationStatus || found.verificationStatus,
               solutionStatus: extra?.paperExtra?.solutionStatus || found.solutionStatus,
@@ -323,14 +386,18 @@ export const UploadProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ? (contentRes.uploadedNotes as UploadedNotePdf[]).find((n) => n.id === job.publishedDocId)
             : undefined;
           if (found) {
-            await publishUploadedNoteToFirestore(currentUser.uid, found);
+            await publishUploadedNoteToFirestore(currentUser.uid, {
+              ...found,
+              ...(persistentPdfUrl ? { pdfUrl: persistentPdfUrl } : {}),
+              ...(persistentStoredName ? { storedFileName: persistentStoredName } : {}),
+            });
           }
         }
       } catch {
         // Keep server publication authoritative even if Firestore background sync encounters an offline error
       }
     },
-    [authSession?.isFirebaseAdmin]
+    [authSession?.isFirebaseAdmin, pushNotification]
   );
 
   const reconcileTrayWithServerJobs = useCallback(
@@ -652,6 +719,7 @@ export const UploadProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         });
 
         await saveQueuedPdfBlob(serverJob.id, file);
+        liveFilesByJobIdRef.current.set(serverJob.id, file);
         if (extra) {
           extraFieldsByJobIdRef.current.set(serverJob.id, extra);
         }
@@ -882,10 +950,19 @@ export const UploadProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         throw new Error(data.error || 'Could not delete PDF upload job.');
       }
 
+      const matchingServerJob = serverJobs.find((j) => j.id === jobId);
+      liveFilesByJobIdRef.current.delete(jobId);
       void deleteQueuedPdfBlob(jobId);
       setUploads((prev) => prev.filter((u) => u.id !== jobId && u.serverJobId !== jobId));
 
       if (auth.currentUser?.emailVerified && authSession?.isFirebaseAdmin) {
+        if (!keepDoc && matchingServerJob) {
+          if (matchingServerJob.pdfUrl && isFirebaseStorageUrl(matchingServerJob.pdfUrl)) {
+            void deletePdfFromFirebaseStorage(matchingServerJob.pdfUrl);
+          } else if (matchingServerJob.storedFileName?.startsWith('pdfs/')) {
+            void deletePdfFromFirebaseStorage(matchingServerJob.storedFileName);
+          }
+        }
         void deletePdfJobFromFirestore(jobId).catch(() => {});
         if (!keepDoc && data.deletedDocId && data.deletedCollection) {
           void adminDeleteCuratedDoc(data.deletedCollection, data.deletedDocId).catch(() => {});
@@ -894,7 +971,7 @@ export const UploadProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       await Promise.all([refreshServerJobs(), refreshDynamicContent()]);
     },
-    [authSession?.isFirebaseAdmin, getFreshToken, refreshDynamicContent, refreshServerJobs]
+    [authSession?.isFirebaseAdmin, getFreshToken, refreshDynamicContent, refreshServerJobs, serverJobs]
   );
 
   const cancelUpload = useCallback(

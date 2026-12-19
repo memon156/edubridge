@@ -1,21 +1,63 @@
-const STATIC_CACHE = 'edubridge-static-v4';
+const CACHE_VERSION = 'v5';
+const APP_SHELL_CACHE = `edubridge-shell-${CACHE_VERSION}`;
+const STATIC_CACHE = `edubridge-static-${CACHE_VERSION}`;
+const DATA_CACHE = `edubridge-data-${CACHE_VERSION}`;
+// Keep existing PDF cache name intact so previously saved offline PDFs are preserved across updates.
 const PDF_CACHE = 'edubridge-pdfs-v3';
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+const KEEP_CACHES = new Set([APP_SHELL_CACHE, STATIC_CACHE, DATA_CACHE, PDF_CACHE]);
+
+const APP_SHELL_ASSETS = [
+  '/',
+  '/offline.html',
+  '/manifest.json',
+  '/favicon.svg',
+  '/pwa-192x192.png',
+  '/pwa-512x512.png',
+  '/apple-touch-icon.png',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(APP_SHELL_CACHE)
+      .then((cache) =>
+        Promise.allSettled(
+          APP_SHELL_ASSETS.map((asset) =>
+            cache.add(new Request(asset, { cache: 'reload' })).catch(() => {})
+          )
+        )
+      )
+      .then(() => {
+        // Activate immediately only on first install when no previous worker controls pages.
+        // On updates, wait for user confirmation via SKIP_WAITING message so we can show a refresh prompt.
+        if (!self.registration.active) {
+          return self.skipWaiting();
+        }
+        return undefined;
+      })
+  );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((k) => k !== PDF_CACHE)
-          .map((k) => caches.delete(k))
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => !KEEP_CACHES.has(k))
+            .map((k) => caches.delete(k))
+        )
       )
-    )
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 function isPdfAssetRequest(pathname) {
@@ -24,6 +66,35 @@ function isPdfAssetRequest(pathname) {
     pathname.startsWith('/api/textbooks/file/') ||
     pathname.startsWith('/api/notes/file/') ||
     (pathname.startsWith('/assets/') && pathname.toLowerCase().endsWith('.pdf'))
+  );
+}
+
+function isCacheableDataRequest(pathname) {
+  return (
+    pathname === '/api/content' ||
+    pathname === '/api/papers' ||
+    pathname === '/api/exams/scheduled' ||
+    pathname === '/api/health'
+  );
+}
+
+function isStaticAssetRequest(pathname) {
+  if (pathname.startsWith('/api/')) return false;
+  return (
+    pathname.startsWith('/assets/') ||
+    pathname.startsWith('/pdfjs/') ||
+    pathname.endsWith('.js') ||
+    pathname.endsWith('.mjs') ||
+    pathname.endsWith('.css') ||
+    pathname.endsWith('.png') ||
+    pathname.endsWith('.jpg') ||
+    pathname.endsWith('.jpeg') ||
+    pathname.endsWith('.webp') ||
+    pathname.endsWith('.svg') ||
+    pathname.endsWith('.ico') ||
+    pathname.endsWith('.woff') ||
+    pathname.endsWith('.woff2') ||
+    pathname === '/manifest.json'
   );
 }
 
@@ -82,28 +153,110 @@ async function buildRangeResponse(cachedResponse, rangeHeader) {
   });
 }
 
+async function networkFirstData(req) {
+  const cache = await caches.open(DATA_CACHE);
+  try {
+    const res = await fetch(req);
+    if (res && res.ok) {
+      void cache.put(req, res.clone());
+    }
+    return res;
+  } catch {
+    const cached = await cache.match(req);
+    if (cached) return cached;
+    return new Response(
+      JSON.stringify({ offline: true, error: 'You are offline and no cached copy is available yet.' }),
+      {
+        status: 503,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      }
+    );
+  }
+}
+
+async function staleWhileRevalidate(req, event) {
+  const cache = await caches.open(STATIC_CACHE);
+  const cached = await cache.match(req);
+  const networkPromise = fetch(req)
+    .then((res) => {
+      if (res && res.ok && res.type === 'basic') {
+        void cache.put(req, res.clone());
+      }
+      return res;
+    })
+    .catch(() => cached);
+
+  if (cached) {
+    event.waitUntil(networkPromise);
+    return cached;
+  }
+  const fresh = await networkPromise;
+  return (
+    fresh ||
+    new Response('', {
+      status: 504,
+      statusText: 'Offline',
+    })
+  );
+}
+
+async function handleNavigation(req) {
+  const shellCache = await caches.open(APP_SHELL_CACHE);
+  try {
+    const res = await fetch(req);
+    if (res && res.ok && res.type === 'basic') {
+      void shellCache.put('/', res.clone());
+    }
+    return res;
+  } catch {
+    const cachedShell = await shellCache.match('/');
+    if (cachedShell) return cachedShell;
+    const offlinePage = await shellCache.match('/offline.html');
+    if (offlinePage) return offlinePage;
+    return new Response('Offline', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Only intercept saved offline PDFs (never intercept HTML navigation, Vite dev scripts, or iframe cookie checks)
-  if (!isPdfAssetRequest(url.pathname)) return;
-  if (url.searchParams.get('download') === '1') return;
-
-  const cacheKey = normalizePdfCacheKey(url);
-  const rangeHeader = req.headers.get('range');
-  event.respondWith(
-    caches.open(PDF_CACHE).then(async (cache) => {
-      const cached = await cache.match(cacheKey);
-      if (cached) {
-        if (rangeHeader) {
-          return buildRangeResponse(cached, rangeHeader);
+  // 1. Saved offline PDFs with HTTP 206 byte-range support
+  if (isPdfAssetRequest(url.pathname)) {
+    if (url.searchParams.get('download') === '1') return;
+    const cacheKey = normalizePdfCacheKey(url);
+    const rangeHeader = req.headers.get('range');
+    event.respondWith(
+      caches.open(PDF_CACHE).then(async (cache) => {
+        const cached = await cache.match(cacheKey);
+        if (cached) {
+          return rangeHeader ? buildRangeResponse(cached, rangeHeader) : cached;
         }
-        return cached;
-      }
-      return fetch(req);
-    })
-  );
+        return fetch(req);
+      })
+    );
+    return;
+  }
+
+  // 2. Navigation requests: network-first with cached app shell and offline.html fallback
+  if (req.mode === 'navigate') {
+    event.respondWith(handleNavigation(req));
+    return;
+  }
+
+  // 3. Public read-only API data requests: network-first with cache fallback
+  if (isCacheableDataRequest(url.pathname)) {
+    event.respondWith(networkFirstData(req));
+    return;
+  }
+
+  // 4. Static assets: stale-while-revalidate
+  if (isStaticAssetRequest(url.pathname)) {
+    event.respondWith(staleWhileRevalidate(req, event));
+  }
 });

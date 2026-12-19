@@ -19,12 +19,14 @@ import {
   RefreshCw,
   Settings,
   Shield,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { AdminPdfUploadQueuePanel } from '../../components/AdminPdfUploadQueuePanel';
+import { AdminSyllabusFreshnessPanel } from '../../components/AdminSyllabusFreshnessPanel';
 import { AdminExamBuilderPanel } from '../../components/admin/AdminExamBuilderPanel';
 import { AdminQuestionBankPanel } from '../../components/admin/AdminQuestionBankPanel';
 import { useEdu, type DiagramNoteItem, type GamificationConfigState } from '../../context/EduContext';
@@ -95,6 +97,7 @@ interface AdminOverview {
 type AdminTab =
   | 'overview'
   | 'pdf-uploads'
+  | 'syllabus'
   | 'curriculum'
   | 'notes-qa'
   | 'quizzes'
@@ -145,6 +148,7 @@ export const AdminConsolePage: React.FC = () => {
   const initialTabParam = searchParams.get('tab');
   const [activeTab, setActiveTab] = useState<AdminTab>(
     initialTabParam === 'pdf-uploads' ||
+      initialTabParam === 'syllabus' ||
       initialTabParam === 'curriculum' ||
       initialTabParam === 'notes-qa' ||
       initialTabParam === 'quizzes' ||
@@ -161,6 +165,7 @@ export const AdminConsolePage: React.FC = () => {
     if (
       tabParam === 'overview' ||
       tabParam === 'pdf-uploads' ||
+      tabParam === 'syllabus' ||
       tabParam === 'curriculum' ||
       tabParam === 'notes-qa' ||
       tabParam === 'quizzes' ||
@@ -1348,6 +1353,7 @@ export const AdminConsolePage: React.FC = () => {
           {[
             { id: 'overview', label: 'Coverage & Papers', icon: Shield },
             { id: 'pdf-uploads', label: 'PDF Uploads & Queue', icon: Upload },
+            { id: 'syllabus', label: 'Syllabus Freshness', icon: ShieldCheck },
             { id: 'curriculum', label: 'Subjects, Chapters & Textbooks', icon: Layers },
             { id: 'notes-qa', label: '12-Part Notes & Q&A', icon: FileText },
             { id: 'quizzes', label: 'Question Bank & Daily Challenge', icon: ClipboardList },
@@ -1397,6 +1403,10 @@ export const AdminConsolePage: React.FC = () => {
 
       {activeTab === 'pdf-uploads' && (
         <AdminPdfUploadQueuePanel onFlash={flash} onError={setError} />
+      )}
+
+      {activeTab === 'syllabus' && (
+        <AdminSyllabusFreshnessPanel onFlash={flash} />
       )}
 
       {activeTab === 'overview' && (

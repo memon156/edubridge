@@ -5,12 +5,11 @@ import { useEdu } from '../../context/EduContext';
 import type { BoardName, ClassLevel } from '../../types/edu';
 import {
   clearAllOfflineCachedPdfs,
-  isLowBandwidthMode,
   listOfflineCachedPdfs,
   removePdfFromOfflineCache,
-  setLowBandwidthMode,
   type CachedPdfEntry,
 } from '../../utils/offlineCache';
+import { PWAInstallButton } from '../../components/PWAInstallButton';
 
 export const ProfileSettingsPage: React.FC = () => {
   const {
@@ -27,6 +26,8 @@ export const ProfileSettingsPage: React.FC = () => {
     syncFromCloud,
     syncStatus,
     pushNotification,
+    lowBandwidth,
+    setLowBandwidth,
   } = useEdu();
   const navigate = useNavigate();
 
@@ -39,7 +40,6 @@ export const ProfileSettingsPage: React.FC = () => {
 
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
-  const [lowBandwidth, setLowBandwidth] = useState<boolean>(() => isLowBandwidthMode());
   const [cachedPdfs, setCachedPdfs] = useState<CachedPdfEntry[]>([]);
 
   async function refreshCachedList() {
@@ -266,17 +266,22 @@ export const ProfileSettingsPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Install Mobile App (PWA) */}
+      <div className="lg:col-span-12 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-[#1E3554] dark:bg-[#12243A]">
+        <PWAInstallButton variant="card" />
+      </div>
+
       {/* Low-Bandwidth Delivery & Offline PDF Cache Manager */}
-      <div className="lg:col-span-12 rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
+      <div className="lg:col-span-12 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <HardDriveDownload className="h-5 w-5 text-[#28C7F7] shrink-0 mt-0.5" />
             <div>
               <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                Low-Bandwidth PDF Delivery &amp; Offline Storage
+                {t('lowBandwidthTitle')} &amp; {t('savedOffline')}
               </h3>
               <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">
-                Save textbooks and past papers for offline reading, or cap streaming chunks to 512 KB on slower mobile connections.
+                {t('lowBandwidthDesc')}
               </p>
             </div>
           </div>
@@ -284,19 +289,24 @@ export const ProfileSettingsPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                const next = !lowBandwidth;
-                setLowBandwidthMode(next);
-                setLowBandwidth(next);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${
+              onClick={() => setLowBandwidth(!lowBandwidth)}
+              className={`inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${
                 lowBandwidth
                   ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                   : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
               }`}
             >
               <Wifi className="h-3.5 w-3.5" />
-              <span>{lowBandwidth ? 'Low-Bandwidth Mode: ON (512 KB chunks)' : 'Low-Bandwidth Mode: OFF'}</span>
+              <span>{lowBandwidth ? t('lowBandwidthOn') : t('lowBandwidthOff')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/app/saved-offline')}
+              className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3.5 py-2 text-xs font-semibold text-sky-700 dark:text-[#28C7F7]"
+            >
+              <Database className="h-3.5 w-3.5" />
+              <span>{t('savedOffline')}</span>
             </button>
 
             {cachedPdfs.length > 0 && (
@@ -342,9 +352,9 @@ export const ProfileSettingsPage: React.FC = () => {
                     await refreshCachedList();
                   }}
                   aria-label="Remove cached PDF"
-                  className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-500/10 shrink-0"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-rose-500 hover:bg-rose-500/10 shrink-0"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-4 w-4" />
                 </button>
               </div>
             ))}

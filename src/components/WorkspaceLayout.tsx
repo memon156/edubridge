@@ -10,8 +10,10 @@ import {
   CalendarCheck,
   CheckCircle2,
   ClipboardCheck,
+  CloudOff,
   FileText,
   GraduationCap,
+  HardDrive,
   Home,
   Info,
   Languages,
@@ -19,6 +21,7 @@ import {
   Menu,
   Moon,
   NotebookPen,
+  PlayCircle,
   Search,
   Settings,
   Shield,
@@ -31,6 +34,8 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useEdu } from '../context/EduContext';
 import { useUploads } from '../context/UploadContext';
 import { FORMULAS } from '../data/formulas';
+import { OfflineStatusBanner } from './OfflineStatusBanner';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface NavItem {
   to: string;
@@ -48,6 +53,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'Learn',
     items: [
       { to: '/app', labelKey: 'dashboard', icon: LayoutDashboard },
+      { to: '/app/lectures', labelKey: 'lectures', icon: PlayCircle },
       { to: '/app/subjects', labelKey: 'subjects', icon: GraduationCap },
       { to: '/app/textbooks', labelKey: 'textbooks', icon: BookMarked },
       { to: '/app/notes', labelKey: 'notes', icon: NotebookPen },
@@ -59,6 +65,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/app/papers', labelKey: 'pastPapers', icon: FileText },
       { to: '/app/tests', labelKey: 'practiceTests', icon: ClipboardCheck },
+      { to: '/app/language-practice', labelKey: 'languagePractice', icon: Languages },
       { to: '/app/intelligence', labelKey: 'intelligence', icon: BarChart3 },
       { to: '/app/diagrams', labelKey: 'diagrams', icon: Atom },
       { to: '/app/formulas', labelKey: 'formulas', icon: Calculator },
@@ -76,6 +83,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'Account',
     items: [
       { to: '/app/saved', labelKey: 'savedPapers', icon: Bookmark },
+      { to: '/app/saved-offline', labelKey: 'savedOffline', icon: HardDrive },
       { to: '/app/profile', labelKey: 'profile', icon: Settings },
       { to: '/app/about', labelKey: 'about', icon: Info },
     ],
@@ -93,6 +101,7 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
     toggleDarkMode,
     profile,
     isOnline,
+    pendingSyncCount,
     authSession,
     notifications,
     markAllNotificationsRead,
@@ -196,7 +205,7 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
-          className="lg:hidden rounded-lg p-1.5 text-[#A8B7CA] hover:bg-[#12243A] hover:text-white"
+          className="lg:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#A8B7CA] hover:bg-[#12243A] hover:text-white"
           aria-label="Close menu"
         >
           <X className="h-5 w-5" />
@@ -264,7 +273,7 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
                   end={item.to === '/app'}
                   onClick={() => setMobileOpen(false)}
                   className={({ isActive }) =>
-                    `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                    `flex min-h-[44px] lg:min-h-0 items-center gap-3 rounded-lg px-3 py-2.5 lg:py-2 text-sm font-medium transition-colors whitespace-nowrap ${
                       isActive
                         ? isAiLink
                           ? 'bg-[#8B5CF6] text-white font-semibold shadow-sm'
@@ -327,16 +336,29 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
         )}
       </nav>
 
-      <div className="border-t border-[#1E3554] p-3 space-y-2">
+      <div className="border-t border-[#1E3554] p-3 pb-safe space-y-2">
         <div className="flex items-center justify-between px-2 text-xs text-[#A8B7CA]">
-          <span>{isOnline ? (authSession ? t('onlineSynced') : t('offlineReady')) : t('offlineReady')}</span>
-          <CheckCircle2 className="h-3.5 w-3.5 text-[#22C55E]" />
+          <span>
+            {isOnline
+              ? pendingSyncCount > 0
+                ? `${pendingSyncCount} ${t('pendingSyncLabel')}`
+                : authSession
+                ? t('onlineSynced')
+                : t('offlineReady')
+              : t('offlineBannerTitle').split('—')[0].trim()}
+          </span>
+          {isOnline ? (
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#22C55E]" />
+          ) : (
+            <CloudOff className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+          )}
         </div>
+        <PWAInstallButton variant="sidebar" />
         {!authSession && (
           <button
             type="button"
             onClick={() => navigate('/login')}
-            className="flex w-full items-center justify-center rounded-lg bg-[#28C7F7] px-3 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] transition-colors"
+            className="flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[#28C7F7] px-3 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] transition-colors"
           >
             {t('signIn')} / {t('register')}
           </button>
@@ -344,7 +366,7 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#1E3554] px-3 py-2 text-xs font-medium text-[#A8B7CA] hover:bg-[#12243A] hover:text-[#F8FAFC] transition-colors"
+          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#1E3554] px-3 py-2 text-xs font-medium text-[#A8B7CA] hover:bg-[#12243A] hover:text-[#F8FAFC] transition-colors"
         >
           <Home className="h-3.5 w-3.5" />
           <span>{t('backToLanding')}</span>
@@ -370,18 +392,18 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
 
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-[#1E3554] dark:bg-[#0D1B2D]/95 px-3 sm:px-4 lg:px-6 py-2.5 no-print">
-          <div className="flex items-center justify-between gap-2 sm:gap-4">
+        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-[#1E3554] dark:bg-[#0D1B2D]/95 px-2.5 sm:px-4 lg:px-6 py-1.5 sm:py-2.5 no-print">
+          <div className="flex items-center justify-between gap-1.5 sm:gap-4">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                className="lg:hidden inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-slate-200 dark:border-[#1E3554] text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#12243A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7] shrink-0"
+                className="lg:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-200 dark:border-[#1E3554] text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#12243A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7] shrink-0"
                 aria-label="Open navigation"
               >
                 <Menu className="h-5 w-5" />
               </button>
-              <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
+              <h1 className="font-display text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
                 {currentTitle}
               </h1>
             </div>
@@ -417,20 +439,21 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
             </div>
 
             {/* Header Controls */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setLanguage(language === 'en' ? 'ur' : 'en')}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 dark:border-[#1E3554] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#12243A] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7]"
+                className="inline-flex min-h-[44px] min-w-[44px] sm:min-w-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-[#1E3554] px-2 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#12243A] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7]"
+                aria-label={t('languageLabel')}
               >
-                <Languages className="h-3.5 w-3.5 text-sky-600 dark:text-[#28C7F7]" />
-                <span>{t('languageLabel')}</span>
+                <Languages className="h-4 w-4 text-sky-600 dark:text-[#28C7F7]" />
+                <span className="hidden sm:inline">{t('languageLabel')}</span>
               </button>
 
               <button
                 type="button"
                 onClick={toggleDarkMode}
-                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-200 dark:border-[#1E3554] text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#12243A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7]"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-200 dark:border-[#1E3554] text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#12243A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7]"
                 aria-label={darkMode ? t('lightMode') : t('darkMode')}
               >
                 {darkMode ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
@@ -440,12 +463,12 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
                 <button
                   type="button"
                   onClick={() => setNotifOpen((o) => !o)}
-                  className="relative inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-200 dark:border-[#1E3554] text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#12243A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7]"
+                  className="relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-200 dark:border-[#1E3554] text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#12243A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7]"
                   aria-label={t('notifications')}
                 >
                   <Bell className="h-4 w-4" />
                   {unreadCount > 0 && (
-                    <span className="absolute -top-1 -end-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#28C7F7] px-1 text-[10px] font-bold text-[#07111F] tabular-nums">
+                    <span className="absolute top-1 end-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#28C7F7] px-1 text-[10px] font-bold text-[#07111F] tabular-nums">
                       {unreadCount}
                     </span>
                   )}
@@ -485,6 +508,7 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
         </header>
 
         <main className="flex-1 min-w-0 p-3.5 sm:p-6 pb-24 lg:pb-8 max-w-[1440px] w-full mx-auto">
+          <OfflineStatusBanner />
           {children}
         </main>
 
@@ -507,14 +531,14 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
                 to={item.to}
                 end={item.to === '/app'}
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-0.5 min-h-[48px] px-1 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                  `flex flex-col items-center justify-center gap-0.5 min-h-[48px] min-w-[44px] px-1 py-1 rounded-lg text-[11px] font-medium transition-colors ${
                     isActive
                       ? 'text-sky-700 dark:text-[#28C7F7] font-semibold'
                       : 'text-slate-600 dark:text-[#A8B7CA] hover:text-slate-900 dark:hover:text-white'
                   }`
                 }
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className="h-[19px] w-[19px] shrink-0" />
                 <span className="truncate max-w-full leading-tight whitespace-nowrap">{item.label}</span>
               </NavLink>
             );

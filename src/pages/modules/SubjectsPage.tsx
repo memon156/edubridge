@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { BookOpen, CheckCircle2, Circle, ClipboardCheck, Clock, ExternalLink, Eye, FileSpreadsheet, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ConceptVisualizer } from '../../components/ConceptVisualizer';
+import { SaveOfflineButton } from '../../components/SaveOfflineButton';
 import { ScientificSvgRenderer } from '../../components/ScientificSvgRenderer';
 import { useEdu } from '../../context/EduContext';
 import { CURATED_STUDY_NOTES } from '../../data/studyNotes';
@@ -22,6 +23,7 @@ export const SubjectsPage: React.FC = () => {
     language,
     chapterResources,
     gamificationConfig,
+    lowBandwidth,
   } = useEdu();
   const [classFilter, setClassFilter] = useState<'all' | ClassLevel>('all');
   const [subjectFilter, setSubjectFilter] = useState<'all' | SubjectId>('all');
@@ -258,7 +260,13 @@ export const SubjectsPage: React.FC = () => {
                         className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-700 dark:text-[#28C7F7]"
                       >
                         <Eye className="h-3.5 w-3.5" />
-                        <span>{isVisualOpen ? 'Hide Chapter Diagram' : `Preview Diagram: ${linkedDiagram.title}`}</span>
+                        <span>
+                          {isVisualOpen
+                            ? 'Hide Chapter Diagram'
+                            : lowBandwidth
+                            ? t('loadDiagramTap')
+                            : `Preview Diagram: ${linkedDiagram.title}`}
+                        </span>
                       </button>
                       <button
                         type="button"
@@ -350,11 +358,31 @@ export const SubjectsPage: React.FC = () => {
                   <Clock className="h-3.5 w-3.5" />
                   {ch.estimatedMinutes} min
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <SaveOfflineButton
+                    id={`chapter:${ch.id}`}
+                    kind="chapter"
+                    title={`Ch ${ch.number}: ${ch.title}`}
+                    subject={ch.subject}
+                    classLevel={ch.classLevel}
+                    board="Sindh Textbook Board"
+                    summary={ch.summary}
+                    content={[
+                      `# Chapter ${ch.number}: ${ch.title}`,
+                      ch.titleUr,
+                      '',
+                      ch.summary,
+                      '',
+                      'Key Objectives:',
+                      ...ch.keyObjectives.map((obj) => `- ${obj}`),
+                      ...(curatedNote ? ['', '---', curatedNote.content] : []),
+                    ].join('\n')}
+                    route="/app/subjects"
+                  />
                   <button
                     type="button"
                     onClick={() => navigate('/app/qa')}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#0D1B2D]"
+                    className="inline-flex min-h-[44px] sm:min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#0D1B2D]"
                   >
                     <BookOpen className="h-3.5 w-3.5" />
                     <span>{t('solvedQa')}</span>
@@ -362,7 +390,7 @@ export const SubjectsPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => navigate('/app/tests')}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+                    className="inline-flex min-h-[44px] sm:min-h-[34px] items-center gap-1 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
                   >
                     <ClipboardCheck className="h-3.5 w-3.5" />
                     <span>Practice</span>

@@ -1,4 +1,5 @@
 import type { ChapterInfo, MCQQuestion, SolvedQuestion, SubjectMetaItem } from '../types/edu';
+import { BIO_9_TOP_100_QUESTIONS } from './bio9Top100Questions';
 
 export const SUBJECT_META: SubjectMetaItem[] = [
   { id: 'biology', name: 'Biology', nameUr: 'حیاتیات', accent: '#22C55E', code: 'BIO', classLevels: ['9', '10'], category: 'science', electiveGroup: 'Science' },
@@ -23,6 +24,20 @@ export const CHAPTERS: ChapterInfo[] = [
     estimatedMinutes: 35, diagramId: 'diag-plant-cell', visualConcept: 'cell-osmosis',
   },
   {
+    id: 'bio-9-ch2', number: 2, classLevel: '9', subject: 'biology',
+    title: 'Solving a Biological Problem', titleUr: 'حیاتیاتی مسئلے کا حل',
+    summary: 'Observation, hypothesis, deduction, control groups, variables, experimentation, data collection, and theory.',
+    keyObjectives: ['Describe the steps of the biological method', 'Distinguish hypothesis, theory, and variables'],
+    estimatedMinutes: 35,
+  },
+  {
+    id: 'bio-9-ch3', number: 3, classLevel: '9', subject: 'biology',
+    title: 'Biodiversity', titleUr: 'حیاتیاتی تنوع',
+    summary: 'Classification, taxonomic hierarchy, binomial nomenclature, five kingdoms, prokaryotes vs eukaryotes, and conservation.',
+    keyObjectives: ['State the taxonomic hierarchy and five kingdoms', 'Explain binomial nomenclature and conservation'],
+    estimatedMinutes: 40,
+  },
+  {
     id: 'bio-9-ch4', number: 4, classLevel: '9', subject: 'biology',
     title: 'Cells and Tissues', titleUr: 'خلیات اور بافتیں',
     summary: 'Microscopy, prokaryotic vs eukaryotic cells, cell organelles, osmosis, diffusion, and plant/animal tissues.',
@@ -30,11 +45,39 @@ export const CHAPTERS: ChapterInfo[] = [
     estimatedMinutes: 45, diagramId: 'diag-plant-cell', visualConcept: 'cell-osmosis',
   },
   {
+    id: 'bio-9-ch5', number: 5, classLevel: '9', subject: 'biology',
+    title: 'Cell Cycle', titleUr: 'خلیاتی دور',
+    summary: 'Interphase (G1, S, G2), mitosis, meiosis, crossing over, apoptosis, and necrosis.',
+    keyObjectives: ['Compare mitosis and meiosis', 'Explain significance of crossing over and interphase'],
+    estimatedMinutes: 40,
+  },
+  {
+    id: 'bio-9-ch6', number: 6, classLevel: '9', subject: 'biology',
+    title: 'Enzymes', titleUr: 'انزائمز',
+    summary: 'Biological catalysts, activation energy, lock-and-key vs induced-fit models, factors, inhibition, and cofactors.',
+    keyObjectives: ['Explain enzyme specificity and denaturation', 'Compare competitive and non-competitive inhibition'],
+    estimatedMinutes: 40,
+  },
+  {
     id: 'bio-9-ch7', number: 7, classLevel: '9', subject: 'biology',
     title: 'Bioenergetics', titleUr: 'حیاتیاتی توانائی',
     summary: 'ATP as cellular currency, light and dark reactions of photosynthesis, and aerobic/anaerobic respiration.',
     keyObjectives: ['Write balanced equations of photosynthesis and respiration', 'Compare aerobic vs anaerobic ATP yield'],
     estimatedMinutes: 45, diagramId: 'diag-photosynthesis', visualConcept: 'photosynthesis-flow',
+  },
+  {
+    id: 'bio-9-ch8', number: 8, classLevel: '9', subject: 'biology',
+    title: 'Nutrition', titleUr: 'غذائیت',
+    summary: 'Autotrophic vs heterotrophic nutrition, plant minerals, balanced diet, vitamins, deficiency diseases, and human digestion.',
+    keyObjectives: ['Compare macronutrients and micronutrients', 'Explain digestion and absorption in stomach and small intestine'],
+    estimatedMinutes: 45,
+  },
+  {
+    id: 'bio-9-ch9', number: 9, classLevel: '9', subject: 'biology',
+    title: 'Transport', titleUr: 'نقل و حمل',
+    summary: 'Xylem and phloem, transpiration, translocation, blood vessels, human heart, double circulation, and blood components.',
+    keyObjectives: ['Compare xylem and phloem transport', 'Describe human heart double circulation and blood components'],
+    estimatedMinutes: 45,
   },
   {
     id: 'bio-10-ch1', number: 1, classLevel: '10', subject: 'biology',
@@ -479,4 +522,5 @@ export const SOLVED_QA: SolvedQuestion[] = [
     answer: '1) Written and parliamentary federal constitution with a bicameral legislature (National Assembly & Senate). 2) Islam declared the state religion and sovereignty belongs to Allah. 3) Independent judiciary and guaranteed fundamental rights for all citizens.',
     keyPoints: ['Parliamentary & bicameral', 'Islamic provisions', 'Fundamental rights'],
   },
+  ...BIO_9_TOP_100_QUESTIONS,
 ];

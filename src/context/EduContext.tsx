@@ -6,6 +6,15 @@ import { INITIAL_PAST_PAPERS } from '../data/pastPapers';
 import { INITIAL_TEXTBOOKS } from '../data/textbooks';
 import { TRANSLATIONS } from '../data/translations';
 import { evaluateAchievements as evaluateAchievementsCore } from '../utils/gamification';
+import {
+  isLowBandwidthMode,
+  setLowBandwidthMode as persistLowBandwidthMode,
+} from '../utils/offlineCache';
+import {
+  enqueueOfflineSync,
+  listOfflineSyncQueue,
+  removeOfflineSyncItem,
+} from '../utils/offlineDb';
 import { auth, signInWithGoogle, signOutFirebase } from '../lib/firebase';
 import {
   checkIsFirebaseAdmin,
@@ -199,6 +208,10 @@ interface EduContextValue extends PersistedEduState {
   chapterResources: ChapterResourceItem[];
   diagramNotes: DiagramNoteItem[];
   syncStatus: 'idle' | 'syncing' | 'synced' | 'offline';
+  pendingSyncCount: number;
+  lowBandwidth: boolean;
+  setLowBandwidth: (enabled: boolean) => void;
+  flushOfflineSyncQueue: () => Promise<void>;
   setLanguage: (lang: Language) => void;
   toggleDarkMode: () => void;
   updateProfile: (patch: Partial<StudentProfile>) => void;
@@ -636,11 +649,36 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updatedAt: '',
   });
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'offline'>('idle');
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
+  const [lowBandwidth, setLowBandwidthState] = useState<boolean>(() => isLowBandwidthMode());
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const cloudReadyRef = useRef<boolean>(false);
   const hydratedUidRef = useRef<string | null>(null);
+  const flushingQueueRef = useRef<boolean>(false);
   const stateRef = useRef<PersistedEduState>(state);
   stateRef.current = state;
+
+  const setLowBandwidth = useCallback((enabled: boolean) => {
+    persistLowBandwidthMode(enabled);
+    setLowBandwidthState(enabled);
+  }, []);
+
+  useEffect(() => {
+    const syncQueueCount = () => {
+      void listOfflineSyncQueue().then((items) => setPendingSyncCount(items.length));
+    };
+    const onLowBwChanged = (evt: Event) => {
+      const next = (evt as CustomEvent<boolean>).detail;
+      if (typeof next === 'boolean') setLowBandwidthState(next);
+    };
+    syncQueueCount();
+    window.addEventListener('edubridge:sync-queue-changed', syncQueueCount);
+    window.addEventListener('edubridge:low-bandwidth-changed', onLowBwChanged);
+    return () => {
+      window.removeEventListener('edubridge:sync-queue-changed', syncQueueCount);
+      window.removeEventListener('edubridge:low-bandwidth-changed', onLowBwChanged);
+    };
+  }, []);
 
   const toCloudWorkspace = useCallback((s: PersistedEduState): CloudUserWorkspace => {
     return {
@@ -894,15 +932,69 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [refreshDynamicContent, hydrateUserFromFirestore]);
 
-  // Retry cloud hydration when coming back online if initial attempt timed out/was offline
+  const flushOfflineSyncQueue = useCallback(async () => {
+    const user = auth.currentUser;
+    if (!user || !user.emailVerified || flushingQueueRef.current) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    const queue = await listOfflineSyncQueue();
+    if (queue.length === 0) return;
+
+    flushingQueueRef.current = true;
+    setSyncStatus('syncing');
+    let hadFailure = false;
+    let shouldSaveWorkspace = false;
+
+    try {
+      for (const item of queue) {
+        try {
+          if (item.type === 'note_upsert' && item.note) {
+            await upsertStudentNoteCloud(user.uid, item.note, Boolean(item.isCreate));
+          } else if (item.type === 'note_delete') {
+            await deleteStudentNoteCloud(user.uid, item.entityId);
+          } else if (item.type === 'task_upsert' && item.task) {
+            await upsertStudyTaskCloud(user.uid, item.task, Boolean(item.isCreate));
+          } else if (item.type === 'task_delete') {
+            await deleteStudyTaskCloud(user.uid, item.entityId);
+          } else if (item.type === 'chapter_progress') {
+            shouldSaveWorkspace = true;
+          }
+          await removeOfflineSyncItem(item.queueId);
+        } catch {
+          hadFailure = true;
+        }
+      }
+
+      if (shouldSaveWorkspace) {
+        try {
+          await saveCompactUserWorkspace(user, toCloudWorkspace(stateRef.current));
+        } catch {
+          hadFailure = true;
+        }
+      }
+
+      setSyncStatus(hadFailure ? 'offline' : 'synced');
+    } finally {
+      flushingQueueRef.current = false;
+      const remaining = await listOfflineSyncQueue();
+      setPendingSyncCount(remaining.length);
+    }
+  }, [toCloudWorkspace]);
+
+  // Retry cloud hydration & flush queued offline changes when coming back online
   useEffect(() => {
     if (!firebaseUser || !firebaseUser.emailVerified || !isOnline) return;
-    if (hydratedUidRef.current === firebaseUser.uid && cloudReadyRef.current) return;
-    const retryTimer = window.setTimeout(() => {
-      void hydrateUserFromFirestore(firebaseUser).catch(() => setSyncStatus('offline'));
-    }, 3000);
-    return () => window.clearTimeout(retryTimer);
-  }, [firebaseUser, isOnline, syncStatus, hydrateUserFromFirestore]);
+    if (hydratedUidRef.current !== firebaseUser.uid || !cloudReadyRef.current) {
+      const retryTimer = window.setTimeout(() => {
+        void hydrateUserFromFirestore(firebaseUser)
+          .then(() => flushOfflineSyncQueue())
+          .catch(() => setSyncStatus('offline'));
+      }, 2000);
+      return () => window.clearTimeout(retryTimer);
+    }
+    if (pendingSyncCount > 0) {
+      void flushOfflineSyncQueue();
+    }
+  }, [firebaseUser, isOnline, syncStatus, pendingSyncCount, hydrateUserFromFirestore, flushOfflineSyncQueue]);
 
   // Debounced Firestore sync when authenticated and online
   useEffect(() => {
@@ -1138,8 +1230,14 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       notes: [newNote, ...prev.notes],
     }));
-    if (auth.currentUser?.emailVerified) {
-      upsertStudentNoteCloud(auth.currentUser.uid, newNote, true).catch(() => setSyncStatus('offline'));
+    const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+    if (auth.currentUser?.emailVerified && !isOfflineNow) {
+      upsertStudentNoteCloud(auth.currentUser.uid, newNote, true).catch(() => {
+        setSyncStatus('offline');
+        void enqueueOfflineSync({ type: 'note_upsert', entityId: newNote.id, isCreate: true, note: newNote });
+      });
+    } else if (isOfflineNow || auth.currentUser?.emailVerified) {
+      void enqueueOfflineSync({ type: 'note_upsert', entityId: newNote.id, isCreate: true, note: newNote });
     }
   }, []);
 
@@ -1153,13 +1251,17 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return updatedItem;
       }),
     }));
-    if (auth.currentUser?.emailVerified) {
-      const target = updatedItem || stateRef.current.notes.find((n) => n.id === id);
-      if (target) {
-        upsertStudentNoteCloud(auth.currentUser.uid, { ...target, ...patch }, false).catch(() =>
-          setSyncStatus('offline')
-        );
-      }
+    const target = updatedItem || stateRef.current.notes.find((n) => n.id === id);
+    if (!target) return;
+    const merged: StudentNote = { ...target, ...patch, updatedAt: new Date().toISOString() };
+    const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+    if (auth.currentUser?.emailVerified && !isOfflineNow) {
+      upsertStudentNoteCloud(auth.currentUser.uid, merged, false).catch(() => {
+        setSyncStatus('offline');
+        void enqueueOfflineSync({ type: 'note_upsert', entityId: id, isCreate: false, note: merged });
+      });
+    } else if (isOfflineNow) {
+      void enqueueOfflineSync({ type: 'note_upsert', entityId: id, isCreate: false, note: merged });
     }
   }, []);
 
@@ -1168,8 +1270,14 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       notes: prev.notes.filter((n) => n.id !== id),
     }));
-    if (auth.currentUser?.emailVerified) {
-      deleteStudentNoteCloud(auth.currentUser.uid, id).catch(() => setSyncStatus('offline'));
+    const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+    if (auth.currentUser?.emailVerified && !isOfflineNow) {
+      deleteStudentNoteCloud(auth.currentUser.uid, id).catch(() => {
+        setSyncStatus('offline');
+        void enqueueOfflineSync({ type: 'note_delete', entityId: id });
+      });
+    } else if (isOfflineNow) {
+      void enqueueOfflineSync({ type: 'note_delete', entityId: id });
     }
   }, []);
 
@@ -1183,8 +1291,14 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       tasks: [newTask, ...prev.tasks],
     }));
-    if (auth.currentUser?.emailVerified) {
-      upsertStudyTaskCloud(auth.currentUser.uid, newTask, true).catch(() => setSyncStatus('offline'));
+    const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+    if (auth.currentUser?.emailVerified && !isOfflineNow) {
+      upsertStudyTaskCloud(auth.currentUser.uid, newTask, true).catch(() => {
+        setSyncStatus('offline');
+        void enqueueOfflineSync({ type: 'task_upsert', entityId: newTask.id, isCreate: true, task: newTask });
+      });
+    } else if (isOfflineNow) {
+      void enqueueOfflineSync({ type: 'task_upsert', entityId: newTask.id, isCreate: true, task: newTask });
     }
   }, []);
 
@@ -1197,8 +1311,14 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...prev,
         tasks: prev.tasks.map((tItem) => (tItem.id === id ? { ...tItem, ...patch } : tItem)),
       }));
-      if (auth.currentUser?.emailVerified) {
-        upsertStudyTaskCloud(auth.currentUser.uid, updatedTask, false).catch(() => setSyncStatus('offline'));
+      const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+      if (auth.currentUser?.emailVerified && !isOfflineNow) {
+        upsertStudyTaskCloud(auth.currentUser.uid, updatedTask, false).catch(() => {
+          setSyncStatus('offline');
+          void enqueueOfflineSync({ type: 'task_upsert', entityId: id, isCreate: false, task: updatedTask });
+        });
+      } else if (isOfflineNow) {
+        void enqueueOfflineSync({ type: 'task_upsert', entityId: id, isCreate: false, task: updatedTask });
       }
     },
     []
@@ -1210,10 +1330,16 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       tasks: prev.tasks.map((tItem) => (tItem.id === id ? { ...tItem, completed: !tItem.completed } : tItem)),
     }));
-    if (auth.currentUser?.emailVerified && current) {
-      upsertStudyTaskCloud(auth.currentUser.uid, { ...current, completed: !current.completed }, false).catch(() =>
-        setSyncStatus('offline')
-      );
+    if (!current) return;
+    const toggledTask: StudyTask = { ...current, completed: !current.completed };
+    const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+    if (auth.currentUser?.emailVerified && !isOfflineNow) {
+      upsertStudyTaskCloud(auth.currentUser.uid, toggledTask, false).catch(() => {
+        setSyncStatus('offline');
+        void enqueueOfflineSync({ type: 'task_upsert', entityId: id, isCreate: false, task: toggledTask });
+      });
+    } else if (isOfflineNow) {
+      void enqueueOfflineSync({ type: 'task_upsert', entityId: id, isCreate: false, task: toggledTask });
     }
   }, []);
 
@@ -1222,8 +1348,14 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       tasks: prev.tasks.filter((tItem) => tItem.id !== id),
     }));
-    if (auth.currentUser?.emailVerified) {
-      deleteStudyTaskCloud(auth.currentUser.uid, id).catch(() => setSyncStatus('offline'));
+    const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+    if (auth.currentUser?.emailVerified && !isOfflineNow) {
+      deleteStudyTaskCloud(auth.currentUser.uid, id).catch(() => {
+        setSyncStatus('offline');
+        void enqueueOfflineSync({ type: 'task_delete', entityId: id });
+      });
+    } else if (isOfflineNow) {
+      void enqueueOfflineSync({ type: 'task_delete', entityId: id });
     }
   }, []);
 
@@ -1560,6 +1692,9 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const evalRes = evaluateAchievements(updated, gamificationConfig, mergedChapters);
         return { ...updated, ...evalRes };
       });
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        void enqueueOfflineSync({ type: 'chapter_progress', entityId: chapterId });
+      }
     },
     [gamificationConfig, customChapters]
   );
@@ -1581,6 +1716,9 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : [...prev.inProgressChapterIds, chapterId],
       };
     });
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      void enqueueOfflineSync({ type: 'chapter_progress', entityId: chapterId });
+    }
   }, []);
 
   const setChapterStatus = useCallback(
@@ -1635,6 +1773,9 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const evalRes = evaluateAchievements(updated, gamificationConfig, mergedChapters);
         return { ...updated, ...evalRes };
       });
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        void enqueueOfflineSync({ type: 'chapter_progress', entityId: chapterId });
+      }
     },
     [gamificationConfig, customChapters]
   );
@@ -1773,6 +1914,10 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     chapterResources,
     diagramNotes,
     syncStatus,
+    pendingSyncCount,
+    lowBandwidth,
+    setLowBandwidth,
+    flushOfflineSyncQueue,
     setLanguage,
     toggleDarkMode,
     updateProfile,

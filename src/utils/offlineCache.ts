@@ -1,10 +1,33 @@
 export const PDF_CACHE_NAME = 'edubridge-pdfs-v3';
 const LOW_BANDWIDTH_KEY = 'edubridge_low_bandwidth_pdf';
+const LOW_BANDWIDTH_PROMPT_DISMISSED_KEY = 'edubridge_low_bandwidth_prompt_dismissed';
+
+interface NetworkInformationLike {
+  saveData?: boolean;
+  effectiveType?: string;
+}
 
 export interface CachedPdfEntry {
   url: string;
   sizeBytes: number;
   cachedAt: string;
+}
+
+export function applyLowBandwidthDocumentFlag(enabled: boolean): void {
+  if (typeof document === 'undefined') return;
+  if (enabled) {
+    document.documentElement.setAttribute('data-low-bandwidth', 'true');
+  } else {
+    document.documentElement.removeAttribute('data-low-bandwidth');
+  }
+}
+
+export function hasLowBandwidthPreference(): boolean {
+  try {
+    return localStorage.getItem(LOW_BANDWIDTH_KEY) !== null;
+  } catch {
+    return false;
+  }
 }
 
 export function isLowBandwidthMode(): boolean {
@@ -18,7 +41,33 @@ export function isLowBandwidthMode(): boolean {
 export function setLowBandwidthMode(enabled: boolean): void {
   try {
     localStorage.setItem(LOW_BANDWIDTH_KEY, enabled ? '1' : '0');
+    applyLowBandwidthDocumentFlag(enabled);
     window.dispatchEvent(new CustomEvent('edubridge:low-bandwidth-changed', { detail: enabled }));
+  } catch {
+    applyLowBandwidthDocumentFlag(enabled);
+  }
+}
+
+export function detectSlowConnection(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const conn = (navigator as Navigator & { connection?: NetworkInformationLike }).connection;
+  if (!conn) return false;
+  if (conn.saveData === true) return true;
+  const t = (conn.effectiveType || '').toLowerCase();
+  return t === 'slow-2g' || t === '2g' || t === '3g';
+}
+
+export function isLowBandwidthSuggestionDismissed(): boolean {
+  try {
+    return localStorage.getItem(LOW_BANDWIDTH_PROMPT_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function dismissLowBandwidthSuggestion(): void {
+  try {
+    localStorage.setItem(LOW_BANDWIDTH_PROMPT_DISMISSED_KEY, '1');
   } catch {
     // ignore storage errors
   }
@@ -50,6 +99,21 @@ export function isSameOriginPdfUrl(rawUrl?: string): boolean {
     return true;
   }
   return false;
+}
+
+export function isFirebaseStoragePdfUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl, typeof window !== 'undefined' ? window.location.origin : 'https://localhost');
+    const host = parsed.hostname.toLowerCase();
+    return host === 'firebasestorage.googleapis.com' || host === 'storage.googleapis.com';
+  } catch {
+    return false;
+  }
+}
+
+export function isCacheablePdfUrl(rawUrl?: string): boolean {
+  return isSameOriginPdfUrl(rawUrl) || isFirebaseStoragePdfUrl(rawUrl);
 }
 
 export function getPdfDeliveryUrl(rawUrl: string, lowBandwidth = isLowBandwidthMode()): string {
@@ -104,7 +168,6 @@ export async function cachePdfOffline(rawUrl: string): Promise<{ ok: boolean; by
   try {
     const cleanUrl = normalizeCacheUrl(rawUrl);
 
-    // Pre-check Content-Length via HEAD so 150-500 MB textbooks are never buffered into browser RAM
     try {
       const headRes = await fetch(cleanUrl, { method: 'HEAD', credentials: 'same-origin' });
       const headLen = Number(headRes.headers.get('content-length') || 0);
@@ -170,7 +233,15 @@ export async function cachePdfOffline(rawUrl: string): Promise<{ ok: boolean; by
     await cache.put(cleanUrl, storedRes);
     return { ok: true, bytes: buf.byteLength };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Unable to save PDF offline.' };
+    const name = (err as { name?: string })?.name || '';
+    const msg = err instanceof Error ? err.message : '';
+    if (name === 'QuotaExceededError' || /quota|storage.*full/i.test(msg)) {
+      return {
+        ok: false,
+        error: 'Device storage is full. Open Saved Offline to remove older items and free up space.',
+      };
+    }
+    return { ok: false, error: msg || 'Unable to save PDF offline.' };
   }
 }
 

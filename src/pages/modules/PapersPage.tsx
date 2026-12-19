@@ -7,18 +7,18 @@ import {
   ExternalLink,
   Eye,
   FileUp,
-  HardDriveDownload,
   Link2,
   LogIn,
   Search,
   ShieldCheck,
-  Trash2,
   Upload,
   Wifi,
   X,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PdfInlineViewer } from '../../components/PdfInlineViewer';
+import { SaveOfflineButton } from '../../components/SaveOfflineButton';
+import { SyllabusBadge } from '../../components/SyllabusBadge';
 import { CardSkeleton, EmptyState } from '../../components/UiStates';
 import { useEdu } from '../../context/EduContext';
 import { useUploads } from '../../context/UploadContext';
@@ -32,15 +32,9 @@ import type {
   SubjectId,
 } from '../../types/edu';
 import {
-  cachePdfOffline,
   getPdfDeliveryUrl,
   getPdfDownloadUrl,
-  isLowBandwidthMode,
-  isPdfCachedOffline,
-  isSameOriginPdfUrl,
-  normalizeCacheUrl,
-  removePdfFromOfflineCache,
-  setLowBandwidthMode,
+  isCacheablePdfUrl,
 } from '../../utils/offlineCache';
 import { formatFileSizeMb, isValidPdfSelection } from '../../utils/uploadTextbookPdf';
 
@@ -62,6 +56,9 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
     recordRecentOpened,
     authSession,
     signInWithGoogleAccount,
+    isOnline,
+    lowBandwidth,
+    setLowBandwidth,
   } = useEdu();
   const isAdmin = authSession?.role === 'admin';
   const { uploads, startPaperUpload, cancelUpload } = useUploads();
@@ -80,11 +77,6 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
   const [sortBy, setSortBy] = useState<'newest' | 'year-desc' | 'title'>('year-desc');
   const [page, setPage] = useState(1);
   const pageSize = 8;
-
-  const [lowBandwidth, setLowBandwidth] = useState<boolean>(() => isLowBandwidthMode());
-  const [cachedUrls, setCachedUrls] = useState<Record<string, boolean>>({});
-  const [cachingUrl, setCachingUrl] = useState<string | null>(null);
-  const [cacheNotice, setCacheNotice] = useState('');
 
   const [previewPaper, setPreviewPaper] = useState<PastPaper | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -144,47 +136,6 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
       setSubmitErr(activeJob.error || 'Upload did not complete.');
     }
   }, [activeJob]);
-
-  useEffect(() => {
-    let mounted = true;
-    const sameOriginUrls = allPapers
-      .map((p) => p.url)
-      .filter((u): u is string => Boolean(u && isSameOriginPdfUrl(u)));
-    Promise.all(
-      sameOriginUrls.map(async (u) => [normalizeCacheUrl(u), await isPdfCachedOffline(u)] as const)
-    ).then((pairs) => {
-      if (!mounted) return;
-      const map: Record<string, boolean> = {};
-      for (const [k, v] of pairs) map[k] = v;
-      setCachedUrls(map);
-    });
-    return () => {
-      mounted = false;
-    };
-  }, [allPapers]);
-
-  async function handleToggleOfflinePdf(rawUrl: string) {
-    if (!isSameOriginPdfUrl(rawUrl) || cachingUrl) return;
-    const norm = normalizeCacheUrl(rawUrl);
-    if (cachedUrls[norm]) {
-      await removePdfFromOfflineCache(rawUrl);
-      setCachedUrls((prev) => ({ ...prev, [norm]: false }));
-      setCacheNotice('Removed offline PDF copy.');
-      window.setTimeout(() => setCacheNotice(''), 2200);
-      return;
-    }
-    setCachingUrl(norm);
-    const res = await cachePdfOffline(rawUrl);
-    setCachingUrl(null);
-    if (res.ok) {
-      setCachedUrls((prev) => ({ ...prev, [norm]: true }));
-      setCacheNotice('PDF saved for offline access.');
-      window.setTimeout(() => setCacheNotice(''), 2200);
-    } else {
-      setCacheNotice(res.error || 'Could not cache PDF offline.');
-      window.setTimeout(() => setCacheNotice(''), 2600);
-    }
-  }
 
   const availableYears = useMemo(
     () => Array.from(new Set(allPapers.map((p) => String(p.year)))).sort((a, b) => Number(b) - Number(a)),
@@ -346,11 +297,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                const next = !lowBandwidth;
-                setLowBandwidth(next);
-                setLowBandwidthMode(next);
-              }}
+              onClick={() => setLowBandwidth(!lowBandwidth)}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-nowrap shrink-0 ${
                 lowBandwidth
                   ? 'border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300'
@@ -358,14 +305,16 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
               }`}
             >
               <Wifi className="h-3.5 w-3.5" />
-              <span>{lowBandwidth ? 'Low-Bandwidth: On' : 'Low-Bandwidth PDF'}</span>
+              <span>{lowBandwidth ? t('lowBandwidthOn') : t('lowBandwidthOff')}</span>
             </button>
             {isAdmin ? (
               <>
                 <button
                   type="button"
+                  disabled={!isOnline}
+                  title={!isOnline ? t('offlineUploadsNotice') : undefined}
                   onClick={() => openUploadModal()}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
                 >
                   <Upload className="h-4 w-4" />
                   <span>Upload Past Paper PDF</span>
@@ -389,8 +338,10 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
             )}
           </div>
         </div>
-        {cacheNotice && (
-          <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">{cacheNotice}</p>
+        {!isOnline && (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200">
+            {t('offlineUploadsNotice')}
+          </div>
         )}
 
         <div className="grid gap-3 md:grid-cols-6">
@@ -653,6 +604,20 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                           <ShieldCheck className="h-3.5 w-3.5" />
                           <span>{VERIFICATION_LABEL[paper.verificationStatus]} — {paper.examType}</span>
                         </p>
+                        <div className="mt-2">
+                          <SyllabusBadge
+                            showDetails
+                            itemType="paper"
+                            itemId={paper.id}
+                            title={paper.title}
+                            board={paper.board}
+                            classLevel={paper.classLevel}
+                            subject={paper.subject}
+                            yearHint={paper.year}
+                            sourceHint={paper.sourceLabel || paper.examType}
+                            contentStatus={paper.contentStatus}
+                          />
+                        </div>
                         <p className="mt-2 text-sm text-slate-600 dark:text-[#A8B7CA] leading-relaxed">{paper.description}</p>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 dark:border-[#1E3554] pt-3">
@@ -756,6 +721,20 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                       {VERIFICATION_LABEL[paper.verificationStatus]} — {paper.examType}
                     </span>
                   </p>
+                  <div className="mt-2">
+                    <SyllabusBadge
+                      showDetails
+                      itemType="paper"
+                      itemId={paper.id}
+                      title={paper.title}
+                      board={paper.board}
+                      classLevel={paper.classLevel}
+                      subject={paper.subject}
+                      yearHint={paper.year}
+                      sourceHint={paper.sourceLabel || paper.examType}
+                      contentStatus={paper.contentStatus}
+                    />
+                  </div>
 
                   <p className="mt-2 text-sm text-slate-600 dark:text-[#A8B7CA] leading-relaxed">{paper.description}</p>
                 </div>
@@ -784,25 +763,19 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                         <Eye className="h-3.5 w-3.5" />
                         <span>{t('viewPaper')}</span>
                       </button>
-                      {paper.url && isSameOriginPdfUrl(paper.url) && (() => {
-                        const norm = normalizeCacheUrl(paper.url);
-                        const isCached = Boolean(cachedUrls[norm]);
-                        return (
-                          <button
-                            type="button"
-                            disabled={cachingUrl === norm}
-                            onClick={() => void handleToggleOfflinePdf(paper.url!)}
-                            className={`inline-flex min-h-[38px] items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap touch-manipulation ${
-                              isCached
-                                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                : 'border-slate-200 dark:border-[#1E3554] text-slate-700 dark:text-[#F8FAFC]'
-                            }`}
-                          >
-                            {isCached ? <Trash2 className="h-3.5 w-3.5" /> : <HardDriveDownload className="h-3.5 w-3.5" />}
-                            <span>{cachingUrl === norm ? 'Saving...' : isCached ? 'Offline' : 'Save Offline'}</span>
-                          </button>
-                        );
-                      })()}
+                      <SaveOfflineButton
+                        id={`paper:${paper.id}`}
+                        kind="paper"
+                        title={paper.title}
+                        subject={paper.subject}
+                        classLevel={paper.classLevel}
+                        board={paper.board}
+                        summary={paper.description}
+                        content={paper.extractedText || paper.extractedSnippet || `${paper.title}\n${paper.board} · Class ${paper.classLevel} · ${paper.year}\n${paper.description}`}
+                        sourceUrl={paper.url && isCacheablePdfUrl(paper.url) ? paper.url : undefined}
+                        fileName={paper.fileName}
+                        route="/app/papers"
+                      />
                       {isAdmin && !isDirectPdf && (
                         <button
                           type="button"
@@ -917,14 +890,27 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
             </div>
             <div className="p-5">
               {previewPaper.pdfDataUrl ||
-              previewPaper.url?.startsWith('/api/papers/file/') ||
-              previewPaper.url?.endsWith('.pdf') ? (
+              isCacheablePdfUrl(previewPaper.url) ||
+              previewPaper.url?.toLowerCase().endsWith('.pdf') ? (
                 <PdfInlineViewer
                   url={getPdfDeliveryUrl(previewPaper.pdfDataUrl || previewPaper.url || '', lowBandwidth)}
                   title={previewPaper.title}
                   fileName={previewPaper.fileName}
                   lowBandwidth={lowBandwidth}
                   heightClass="h-[65vh]"
+                  saveOfflineMeta={{
+                    id: `paper:${previewPaper.id}`,
+                    kind: 'paper',
+                    subject: previewPaper.subject,
+                    classLevel: previewPaper.classLevel,
+                    board: previewPaper.board,
+                    summary: previewPaper.description,
+                    content:
+                      previewPaper.extractedText ||
+                      previewPaper.extractedSnippet ||
+                      `${previewPaper.title}\n${previewPaper.board} · Class ${previewPaper.classLevel} · ${previewPaper.year}\n${previewPaper.description}`,
+                    route: '/app/papers',
+                  }}
                 />
               ) : (
                 <div className="space-y-4 py-6">
@@ -982,6 +968,12 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {!isOnline && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200">
+                {t('offlineUploadsNotice')}
+              </div>
+            )}
 
             {!authSession && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300">

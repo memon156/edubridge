@@ -1,0 +1,126 @@
+{
+  "isSamplePlaceholder": true,
+  "disclaimer": "Sample practice seed bank (placeholder prompts for UI & practice flow demonstration — replace with verified STBB/BISE passages and board exam questions).",
+  "prompts": [
+    {
+      "id": "eng-short-1",
+      "language": "en",
+      "category": "short",
+      "classLevel": "9",
+      "marks": 3,
+      "title": "Sample Short Question — Main Idea",
+      "prompt": "Sample prompt: Explain in 3–5 sentences why time management helps students prepare better for board examinations.",
+      "hint": "State one clear thesis sentence, give two practical reasons, and end with a short concluding line."
+    },
+    {
+      "id": "eng-long-1",
+      "language": "en",
+      "category": "long",
+      "classLevel": "10",
+      "marks": 8,
+      "title": "Sample Long Question — Summary & Reflection",
+      "prompt": "Sample prompt: Discuss three habits of effective learners and how students can apply them during Matric preparation.",
+      "hint": "Use structured paragraphs: Introduction, Habit 1, Habit 2, Habit 3, and Conclusion."
+    },
+    {
+      "id": "eng-grammar-1",
+      "language": "en",
+      "category": "grammar",
+      "classLevel": "9",
+      "marks": 5,
+      "title": "Sample Grammar Drill — Tenses & Voice",
+      "prompt": "Sample prompt: Rewrite the following into Passive Voice and correct the verb tense: (1) The teacher checks the notebooks every morning. (2) She write a letter yesterday.",
+      "hint": "Passive pattern: Object + is/am/are + past participle + by + subject. Use simple past tense for 'yesterday'."
+    },
+    {
+      "id": "eng-essay-1",
+      "language": "en",
+      "category": "essay",
+      "classLevel": "10",
+      "marks": 10,
+      "title": "Sample Essay / Letter — Formal Application",
+      "prompt": "Sample prompt: Write a short formal application (120–180 words) to your Principal requesting access to the school science laboratory for practical revision.",
+      "hint": "Include Date, Recipient address, Subject line, Salutation, Body (reason + assurance of discipline), and Yours obediently."
+    },
+    {
+      "id": "ur-short-1",
+      "language": "ur",
+      "category": "short",
+      "classLevel": "9",
+      "marks": 3,
+      "title": "نمونہ مختصر سوال — وقت کی پابندی",
+      "prompt": "نمونہ سوال: تین سے پانچ جملوں میں بیان کریں کہ وقت کی پابندی طالب علموں کے لیے کیوں ضروری ہے۔",
+      "hint": "پہلے جملے میں مرکزی خیال لکھیں، پھر دو عملی فائدے اور آخر میں مختصر نتیجہ۔"
+    },
+    {
+      "id": "ur-long-1",
+      "language": "ur",
+      "category": "long",
+      "classLevel": "10",
+      "marks": 8,
+      "title": "نمونہ تفصیلی سوال — اچھی عادات",
+      "prompt": "نمونہ سوال: کامیاب طالب علم کی تین اہم عادات تفصیل سے بیان کریں اور واضح کریں کہ امتحانات کی تیاری میں یہ کیسے مدد کرتی ہیں۔",
+      "hint": "تمہید، تین الگ نکات کے پیراگراف اور مختصر اختتامیہ تحریر کریں۔"
+    },
+    {
+      "id": "ur-grammar-1",
+      "language": "ur",
+      "category": "grammar",
+      "classLevel": "9",
+      "marks": 5,
+      "title": "نمونہ قواعد — اسم، فعل اور جملے کی درستی",
+      "prompt": "نمونہ سوال: اس جملے کی اصلاح کریں اور اسم و فعل کی نشاندہی کریں: «احمد کل اسکول جاتا ہے اور کتابیں پڑھتی ہے۔»",
+      "hint": "فعل کو زمانہ ماضی اور مذکر صیغہ کے مطابق درست کریں۔"
+    },
+    {
+      "id": "ur-essay-1",
+      "language": "ur",
+      "category": "essay",
+      "classLevel": "10",
+      "marks": 10,
+      "title": "نمونہ مضمون / درخواست — پرنسپل کے نام",
+      "prompt": "نمونہ سوال: اپنے اسکول کے پرنسپل کے نام ایک مختصر درخواست لکھیں جس میں لائبریری میں نئی سائنسی کتابیں شامل کرنے کی گزارش کی گئی ہو۔",
+      "hint": "بخدمت جناب، عنوان، گزارش، شکریہ، اور العرض / تابع فرمان کی ترتیب برقرار رکھیں۔"
+    },
+    {
+      "id": "sd-short-1",
+      "language": "sd",
+      "category": "short",
+      "classLevel": "9",
+      "marks": 3,
+      "title": "نمونو مختصر سوال — وقت جي قدر",
+      "prompt": "نمونو سوال: ٽن کان پنجن جملن ۾ لکو ته وقت جي پابندي شاگردن لاءِ ڇو ضروري آهي.",
+      "hint": "پهرين جملي ۾ مکيه ڳالهه لکو، پوءِ ٻه فائدا ۽ آخر ۾ مختصر نتيجو ڏيو."
+    },
+    {
+      "id": "sd-long-1",
+      "language": "sd",
+      "category": "long",
+      "classLevel": "10",
+      "marks": 8,
+      "title": "نمونو تفصيلي سوال — محنت جي اهميت",
+      "prompt": "نمونو سوال: امتحانن ۾ ڪاميابي لاءِ محنت ۽ باقاعدگي جي اهميت تي مختصر نوٽ لکو.",
+      "hint": "شروعات، ٻه يا ٽي واضح نقطا ۽ مختصر خاتمو لکو."
+    },
+    {
+      "id": "sd-grammar-1",
+      "language": "sd",
+      "category": "grammar",
+      "classLevel": "9",
+      "marks": 5,
+      "title": "نمونو گرامر — اسم ۽ فعل",
+      "prompt": "نمونو سوال: هن جملي مان اسم ۽ فعل الگ ڪريو: «سارا روزانو ڪتاب پڙهي ٿي.»",
+      "hint": "شخص يا شيءِ جو نالو اسم هوندو آهي، ۽ ڪم ظاهر ڪندڙ لفظ فعل هوندو آهي."
+    },
+    {
+      "id": "sd-essay-1",
+      "language": "sd",
+      "category": "essay",
+      "classLevel": "10",
+      "marks": 10,
+      "title": "نمونو مضمون / درخواست — پرنسپال ڏانهن",
+      "prompt": "نمونو سوال: پنهنجي اسڪول جي پرنسپال ڏانهن هڪ مختصر درخواست لکو جنهن ۾ پيئڻ جي صاف پاڻي جي سهولت جي گزارش ڪئي وئي هجي.",
+      "hint": "مناسب سلام، موضوع، مختصر گزارش، مهرباني ۽ پڄاڻي شامل ڪريو."
+    }
+  ]
+}

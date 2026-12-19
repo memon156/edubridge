@@ -10,30 +10,25 @@ import {
   ExternalLink,
   Eye,
   FileText,
-  HardDriveDownload,
   Layers,
   LogIn,
   Plus,
   Search,
-  Trash2,
   Upload,
   Wifi,
   X,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PdfInlineViewer } from '../../components/PdfInlineViewer';
+import { SaveOfflineButton } from '../../components/SaveOfflineButton';
+import { SyllabusBadge } from '../../components/SyllabusBadge';
 import { useEdu } from '../../context/EduContext';
 import { useUploads } from '../../context/UploadContext';
 import type { ClassLevel, MediumLanguage, SubjectId, TextbookRecord } from '../../types/edu';
 import {
-  cachePdfOffline,
   getPdfDeliveryUrl,
   getPdfDownloadUrl,
-  isLowBandwidthMode,
-  isPdfCachedOffline,
-  isSameOriginPdfUrl,
-  removePdfFromOfflineCache,
-  setLowBandwidthMode,
+  isCacheablePdfUrl,
 } from '../../utils/offlineCache';
 import { formatFileSizeMb, isValidPdfSelection } from '../../utils/uploadTextbookPdf';
 
@@ -52,6 +47,9 @@ export const TextbooksPage: React.FC = () => {
     pushNotification,
     authSession,
     signInWithGoogleAccount,
+    isOnline,
+    lowBandwidth,
+    setLowBandwidth,
   } = useEdu();
   const isAdmin = authSession?.role === 'admin';
   const { uploads, startTextbookUpload, cancelUpload } = useUploads();
@@ -67,10 +65,6 @@ export const TextbooksPage: React.FC = () => {
   const [showPdfPreview, setShowPdfPreview] = useState(Boolean(requestedBookId));
   const [chapterQuery, setChapterQuery] = useState('');
   const [savedToast, setSavedToast] = useState('');
-  const [offlineNotice, setOfflineNotice] = useState('');
-  const [lowBandwidth, setLowBandwidth] = useState<boolean>(() => isLowBandwidthMode());
-  const [bookCachedOffline, setBookCachedOffline] = useState(false);
-  const [cachingBook, setCachingBook] = useState(false);
 
   // Add PDF Book Modal State
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -241,43 +235,6 @@ export const TextbooksPage: React.FC = () => {
     [filteredBooks, selectedId]
   );
 
-  useEffect(() => {
-    let active = true;
-    if (activeBook?.pdfUrl && isSameOriginPdfUrl(activeBook.pdfUrl)) {
-      void isPdfCachedOffline(activeBook.pdfUrl).then((res) => {
-        if (active) setBookCachedOffline(res);
-      });
-    } else {
-      setBookCachedOffline(false);
-    }
-    return () => {
-      active = false;
-    };
-  }, [activeBook?.pdfUrl]);
-
-  async function handleToggleOfflineCache(book: TextbookRecord) {
-    if (!book.pdfUrl || cachingBook) return;
-    if (bookCachedOffline) {
-      await removePdfFromOfflineCache(book.pdfUrl);
-      setBookCachedOffline(false);
-      setOfflineNotice('Removed offline copy.');
-      window.setTimeout(() => setOfflineNotice(''), 2400);
-      return;
-    }
-    setCachingBook(true);
-    setOfflineNotice('Saving PDF for offline reading...');
-    const res = await cachePdfOffline(book.pdfUrl);
-    setCachingBook(false);
-    if (res.ok) {
-      setBookCachedOffline(true);
-      setOfflineNotice('Saved for offline reading.');
-      window.setTimeout(() => setOfflineNotice(''), 2600);
-    } else {
-      setOfflineNotice(res.error || 'Offline save failed.');
-      window.setTimeout(() => setOfflineNotice(''), 3400);
-    }
-  }
-
   const matchingChapters = useMemo(() => {
     if (!activeBook) return [];
     const cq = chapterQuery.trim().toLowerCase();
@@ -293,7 +250,7 @@ export const TextbooksPage: React.FC = () => {
 
   function handleSelectBook(tb: TextbookRecord) {
     setSelectedId(tb.id);
-    setShowPdfPreview(tb.availability === 'uploaded-pdf' && Boolean(tb.pdfUrl));
+    setShowPdfPreview(tb.availability === 'uploaded-pdf' && Boolean(tb.pdfUrl) && !lowBandwidth);
     recordRecentOpened({
       id: tb.id,
       type: 'textbook',
@@ -507,6 +464,20 @@ export const TextbooksPage: React.FC = () => {
                   <p className="mt-2 text-xs text-slate-600 dark:text-[#A8B7CA] leading-relaxed">
                     {activeBook.description}
                   </p>
+                  <div className="mt-2.5">
+                    <SyllabusBadge
+                      showDetails
+                      itemType="textbook"
+                      itemId={activeBook.id}
+                      title={activeBook.title}
+                      board={activeBook.board}
+                      classLevel={activeBook.classLevel}
+                      subject={activeBook.subject}
+                      yearHint={activeBook.edition}
+                      sourceHint={activeBook.officialPortalUrl ? 'STBB Portal Link' : 'STBB Catalog Entry'}
+                      contentStatus={activeBook.contentStatus}
+                    />
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -552,11 +523,7 @@ export const TextbooksPage: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          const next = !lowBandwidth;
-                          setLowBandwidth(next);
-                          setLowBandwidthMode(next);
-                        }}
+                        onClick={() => setLowBandwidth(!lowBandwidth)}
                         className={`inline-flex min-h-[40px] items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 touch-manipulation ${
                           lowBandwidth
                             ? 'border-amber-500/50 bg-amber-500/15 text-amber-800 dark:text-amber-300'
@@ -564,24 +531,22 @@ export const TextbooksPage: React.FC = () => {
                         }`}
                       >
                         <Wifi className="h-3.5 w-3.5" />
-                        <span>{lowBandwidth ? 'Low-Bandwidth: On' : 'Low-Bandwidth'}</span>
+                        <span>{lowBandwidth ? t('lowBandwidthOn') : t('lowBandwidthOff')}</span>
                       </button>
-                      {isSameOriginPdfUrl(activeBook.pdfUrl) && (
-                        <button
-                          type="button"
-                          disabled={cachingBook}
-                          onClick={() => handleToggleOfflineCache(activeBook)}
-                          className={`inline-flex min-h-[40px] items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 touch-manipulation ${
-                            bookCachedOffline
-                              ? 'border-emerald-600/50 bg-emerald-500/20 text-emerald-900 dark:text-emerald-200'
-                              : 'border-slate-300 bg-white text-slate-700 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-slate-200'
-                          }`}
-                        >
-                          {bookCachedOffline ? <Trash2 className="h-3.5 w-3.5" /> : <HardDriveDownload className="h-3.5 w-3.5" />}
-                          <span>
-                            {cachingBook ? 'Caching...' : bookCachedOffline ? 'Saved Offline' : 'Save Offline'}
-                          </span>
-                        </button>
+                      {isCacheablePdfUrl(activeBook.pdfUrl) && (
+                        <SaveOfflineButton
+                          id={`chapter:tb-${activeBook.id}`}
+                          kind="chapter"
+                          title={activeBook.title}
+                          subject={activeBook.subject}
+                          classLevel={activeBook.classLevel}
+                          board={activeBook.board}
+                          summary={activeBook.description}
+                          content={`${activeBook.title}\n${activeBook.edition} · ${activeBook.language}\n\n${activeBook.description}\n\nChapters:\n${activeBook.chaptersList.map((c, i) => `${i + 1}. ${c}`).join('\n')}`}
+                          sourceUrl={activeBook.pdfUrl}
+                          fileName={activeBook.fileName}
+                          route={`/app/textbooks?book=${encodeURIComponent(activeBook.id)}`}
+                        />
                       )}
                       <button
                         type="button"
@@ -621,9 +586,6 @@ export const TextbooksPage: React.FC = () => {
                       )}
                     </div>
                   </div>
-                  {offlineNotice && (
-                    <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">{offlineNotice}</p>
-                  )}
                   {activeBook.extractedSnippet && (
                     <p className="rounded-lg border border-emerald-500/20 bg-white/70 px-3 py-2 text-[11px] text-slate-700 dark:bg-[#0D1B2D]/70 dark:text-[#A8B7CA] line-clamp-3">
                       <strong className="text-emerald-800 dark:text-emerald-300">Indexed Text Preview:</strong>{' '}
@@ -675,6 +637,16 @@ export const TextbooksPage: React.FC = () => {
                   fileName={activeBook.fileName}
                   lowBandwidth={lowBandwidth}
                   heightClass="h-[65vh]"
+                  saveOfflineMeta={{
+                    id: `chapter:tb-${activeBook.id}`,
+                    kind: 'chapter',
+                    subject: activeBook.subject,
+                    classLevel: activeBook.classLevel,
+                    board: activeBook.board,
+                    summary: activeBook.description,
+                    content: `${activeBook.title}\n${activeBook.edition} · ${activeBook.language}\n\n${activeBook.description}\n\nChapters:\n${activeBook.chaptersList.map((c, i) => `${i + 1}. ${c}`).join('\n')}`,
+                    route: `/app/textbooks?book=${encodeURIComponent(activeBook.id)}`,
+                  }}
                 />
               )}
 
@@ -790,6 +762,11 @@ export const TextbooksPage: React.FC = () => {
             </div>
 
             <form onSubmit={handleSubmitBookUpload} className="space-y-3.5">
+              {!isOnline && (
+                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200">
+                  {t('offlineUploadsNotice')}
+                </div>
+              )}
               {!authSession && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300">
                   <span>Sign in with Google first to publish uploaded PDF books to the cloud library.</span>

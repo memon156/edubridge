@@ -8,6 +8,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { BackgroundUploadTray } from './components/BackgroundUploadTray';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PublicLayout } from './components/PublicLayout';
+import { SwUpdatePrompt } from './components/SwUpdatePrompt';
 import { WorkspaceLayout } from './components/WorkspaceLayout';
 import { EduProvider } from './context/EduContext';
 import { UploadProvider } from './context/UploadContext';
@@ -27,12 +28,15 @@ import { AiAssistantPage } from './pages/modules/AiAssistantPage';
 import { DashboardPage } from './pages/modules/DashboardPage';
 import { DiagramStudioPage } from './pages/modules/DiagramStudioPage';
 import { FormulasPage } from './pages/modules/FormulasPage';
+import { LanguagePracticePage } from './pages/modules/LanguagePracticePage';
+import { LecturesPage } from './pages/modules/LecturesPage';
 import { NotesLibraryPage } from './pages/modules/NotesLibraryPage';
 import { PaperIntelligencePage } from './pages/modules/PaperIntelligencePage';
 import { PapersPage } from './pages/modules/PapersPage';
 import { PracticeTestsPage } from './pages/modules/PracticeTestsPage';
 import { ProfileSettingsPage } from './pages/modules/ProfileSettingsPage';
 import { ProgressPage } from './pages/modules/ProgressPage';
+import { SavedOfflinePage } from './pages/modules/SavedOfflinePage';
 import { SolvedQaPage } from './pages/modules/SolvedQaPage';
 import { StudyPlannerPage } from './pages/modules/StudyPlannerPage';
 import { SubjectsPage } from './pages/modules/SubjectsPage';
@@ -68,6 +72,16 @@ const ROUTE_META: Array<{ match: string; title: string; desc: string }> = [
     match: '/app/papers',
     title: 'Past Papers & Model Papers | EduBridge Pakistan',
     desc: 'BISE Hyderabad and BSEK Karachi Class 9 & 10 past papers and model papers with PDF preview.',
+  },
+  {
+    match: '/app/lectures',
+    title: 'STBB Syllabus Lectures | EduBridge Pakistan',
+    desc: 'Follow Class 9 & 10 chapters and topics in official STBB order with notes, solved examples, and practice MCQs.',
+  },
+  {
+    match: '/app/language-practice',
+    title: 'English, Urdu & Sindhi Practice | EduBridge Pakistan',
+    desc: 'Multilingual grammar, essay, letter, short and long answer writing workspace with RTL support and AI suggestions.',
   },
   {
     match: '/app',
@@ -127,11 +141,14 @@ export default function App() {
                   <WorkspaceLayout>
                     <Routes>
                       <Route index element={<DashboardPage />} />
+                      <Route path="lectures" element={<LecturesPage />} />
                       <Route path="textbooks" element={<TextbooksPage />} />
                       <Route path="subjects" element={<SubjectsPage />} />
                       <Route path="papers" element={<PapersPage />} />
                       <Route path="saved" element={<PapersPage savedOnly />} />
+                      <Route path="saved-offline" element={<SavedOfflinePage />} />
                       <Route path="tests" element={<PracticeTestsPage />} />
+                      <Route path="language-practice" element={<LanguagePracticePage />} />
                       <Route path="qa" element={<SolvedQaPage />} />
                       <Route path="diagrams" element={<DiagramStudioPage />} />
                       <Route path="intelligence" element={<PaperIntelligencePage />} />
@@ -152,6 +169,7 @@ export default function App() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
             <BackgroundUploadTray />
+            <SwUpdatePrompt />
           </UploadProvider>
         </BrowserRouter>
       </EduProvider>

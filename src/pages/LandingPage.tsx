@@ -74,7 +74,7 @@ export const LandingPage: React.FC = () => {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(40,199,247,0.14),transparent_50%),radial-gradient(circle_at_80%_75%,rgba(56,189,248,0.10),transparent_45%)]"
         />
-        <div className="relative mx-auto max-w-[1200px] px-6 py-16 lg:py-24 grid gap-12 lg:grid-cols-12 items-center">
+        <div className="relative mx-auto max-w-[1200px] px-4 sm:px-6 py-12 sm:py-16 lg:py-24 grid gap-10 lg:gap-12 lg:grid-cols-12 items-center">
           <div className="lg:col-span-6 space-y-6">
             <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-sky-700 dark:text-[#38BDF8]">
               <span>{t('tagline')}</span>
@@ -84,14 +84,14 @@ export const LandingPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setLanguage(language === 'en' ? 'ur' : 'en')}
-                className="inline-flex items-center gap-1 text-slate-700 dark:text-[#A8B7CA] hover:text-slate-900 dark:hover:text-[#F8FAFC] underline underline-offset-4"
+                className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1 text-slate-700 dark:text-[#A8B7CA] hover:text-slate-900 dark:hover:text-[#F8FAFC] underline underline-offset-4"
               >
                 <Languages className="h-3.5 w-3.5" />
                 <span>{t('languageLabel')}</span>
               </button>
             </div>
 
-            <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-[#F8FAFC] leading-[1.12] [text-wrap:balance]">
+            <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-[#F8FAFC] leading-[1.15] [text-wrap:balance]">
               Learn Smarter. Achieve More. — Sindh Board Class 9 & 10
             </h1>
 
@@ -99,11 +99,11 @@ export const LandingPage: React.FC = () => {
               Prepare for Matric examinations with structured chapter notes, board-style solved Q&A, timed MCQ tests, light-paper scientific diagrams, past papers, formula calculators, and an AI study assistant.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => navigate('/app')}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#28C7F7] px-6 py-3 text-sm font-bold text-[#07111F] hover:bg-[#38BDF8] transition-colors"
+                className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-[#28C7F7] px-6 py-3 text-sm font-bold text-[#07111F] hover:bg-[#38BDF8] transition-colors"
               >
                 <span>{t('startLearning')}</span>
                 <ArrowRight className="h-4 w-4" />
@@ -111,7 +111,7 @@ export const LandingPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigate('/past-papers')}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-100 dark:border-[#1E3554] dark:bg-[#12243A] dark:text-[#F8FAFC] dark:hover:bg-[#0D1B2D] transition-colors"
+                className="inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-100 dark:border-[#1E3554] dark:bg-[#12243A] dark:text-[#F8FAFC] dark:hover:bg-[#0D1B2D] transition-colors"
               >
                 <span>{t('exploreResources')}</span>
               </button>
@@ -185,7 +185,7 @@ export const LandingPage: React.FC = () => {
       </section>
 
       {/* Core Capabilities */}
-      <section id="features" className="mx-auto max-w-[1200px] px-6 py-16">
+      <section id="features" className="mx-auto max-w-[1200px] px-4 sm:px-6 py-12 sm:py-16">
         <div className="max-w-2xl mb-10">
           <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-[#F8FAFC]">
             01. Everything Required for Matric Exam Mastery
@@ -255,7 +255,7 @@ export const LandingPage: React.FC = () => {
 
       {/* Class 9-10 Subjects */}
       <section id="subjects" className="border-y border-slate-200 bg-white dark:border-[#1E3554] dark:bg-[#0D1B2D]">
-        <div className="mx-auto max-w-[1200px] px-6 py-16">
+        <div className="mx-auto max-w-[1200px] px-4 sm:px-6 py-12 sm:py-16">
           <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
             <div>
               <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-[#F8FAFC]">
@@ -294,7 +294,7 @@ export const LandingPage: React.FC = () => {
       </section>
 
       {/* Student Learning Workflow */}
-      <section id="workflow" className="mx-auto max-w-[1200px] px-6 py-16">
+      <section id="workflow" className="mx-auto max-w-[1200px] px-4 sm:px-6 py-12 sm:py-16">
         <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-[#F8FAFC] mb-8">
           03. Daily Student Study Workflow
         </h2>
@@ -316,7 +316,7 @@ export const LandingPage: React.FC = () => {
 
       {/* FAQ */}
       <section id="faq" className="border-t border-slate-200 bg-white dark:border-[#1E3554] dark:bg-[#0D1B2D]">
-        <div className="mx-auto max-w-[1200px] px-6 py-16">
+        <div className="mx-auto max-w-[1200px] px-4 sm:px-6 py-12 sm:py-16">
           <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-[#F8FAFC] mb-8">
             04. Frequently Asked Questions
           </h2>
@@ -332,7 +332,7 @@ export const LandingPage: React.FC = () => {
       </section>
 
       {/* Contact */}
-      <section id="contact" className="mx-auto max-w-[1200px] px-6 py-16">
+      <section id="contact" className="mx-auto max-w-[1200px] px-4 sm:px-6 py-12 sm:py-16">
         <div className="grid gap-10 lg:grid-cols-12 items-start">
           <div className="lg:col-span-5 space-y-3">
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-[#F8FAFC]">

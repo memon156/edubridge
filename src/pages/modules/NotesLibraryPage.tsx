@@ -19,10 +19,12 @@ import {
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PdfInlineViewer } from '../../components/PdfInlineViewer';
+import { SaveOfflineButton } from '../../components/SaveOfflineButton';
+import { SyllabusBadge } from '../../components/SyllabusBadge';
 import { useEdu } from '../../context/EduContext';
 import { CURATED_STUDY_NOTES, type CuratedStudyNote } from '../../data/studyNotes';
 import type { AdminStructuredNote, ClassLevel, StudentNote, SubjectId, UploadedNotePdf } from '../../types/edu';
-import { getPdfDeliveryUrl, getPdfDownloadUrl, isLowBandwidthMode, setLowBandwidthMode } from '../../utils/offlineCache';
+import { getPdfDeliveryUrl, getPdfDownloadUrl } from '../../utils/offlineCache';
 import { formatFileSizeMb } from '../../utils/uploadTextbookPdf';
 
 function renderFormattedLine(text: string): React.ReactNode {
@@ -113,6 +115,8 @@ export const NotesLibraryPage: React.FC = () => {
     deleteNote,
     authSession,
     pushNotification,
+    lowBandwidth,
+    setLowBandwidth,
   } = useEdu();
   const isAdmin = authSession?.role === 'admin';
   const [searchParams] = useSearchParams();
@@ -127,7 +131,6 @@ export const NotesLibraryPage: React.FC = () => {
   const [subjectFilter, setSubjectFilter] = useState<'all' | SubjectId>('all');
   const [folderFilter, setFolderFilter] = useState<string>('all');
   const [showPdfEmbed, setShowPdfEmbed] = useState(false);
-  const [lowBandwidth, setLowBandwidth] = useState<boolean>(() => isLowBandwidthMode());
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [title, setTitle] = useState('');
@@ -169,7 +172,7 @@ export const NotesLibraryPage: React.FC = () => {
 
   useEffect(() => {
     setAiSummary('');
-    setShowPdfEmbed(Boolean(selectedUploadedPdf));
+    setShowPdfEmbed(Boolean(selectedUploadedPdf) && !lowBandwidth);
     if (selectedNote) {
       setTitle(selectedNote.title);
       setSubject(selectedNote.subject);
@@ -203,7 +206,7 @@ export const NotesLibraryPage: React.FC = () => {
       setTagsText(selectedStructured.language);
       setContent(selectedStructured.explanations || selectedStructured.overview);
     }
-  }, [selectedNote, selectedCurated, selectedUploadedPdf, selectedStructured]);
+  }, [selectedNote, selectedCurated, selectedUploadedPdf, selectedStructured, lowBandwidth]);
 
   // Autosave existing selected personal note smoothly
   useEffect(() => {
@@ -485,7 +488,7 @@ export const NotesLibraryPage: React.FC = () => {
         </div>
 
         {/* Source filter tabs */}
-        <div className="grid grid-cols-4 gap-1 rounded-lg bg-slate-100 p-1 dark:bg-[#0D1B2D]">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-lg bg-slate-100 p-1 dark:bg-[#0D1B2D]">
           {(
             [
               { id: 'all', label: 'All' },
@@ -498,7 +501,7 @@ export const NotesLibraryPage: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => setSourceFilter(tab.id)}
-              className={`rounded-md py-1 text-[11px] font-semibold transition-colors ${
+              className={`min-h-[44px] sm:min-h-0 rounded-md px-2 py-2 sm:py-1 text-xs sm:text-[11px] font-semibold transition-colors whitespace-nowrap truncate ${
                 sourceFilter === tab.id
                   ? 'bg-white text-slate-900 shadow-sm dark:bg-[#28C7F7] dark:text-[#07111F]'
                   : 'text-slate-600 dark:text-[#A8B7CA]'
@@ -702,8 +705,32 @@ export const NotesLibraryPage: React.FC = () => {
               <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">
                 Class {selectedStructured.classLevel} · {selectedStructured.subject.toUpperCase()} · {selectedStructured.chapter}
               </p>
+              <div className="mt-2">
+                <SyllabusBadge
+                  showDetails
+                  itemType="note"
+                  itemId={selectedStructured.id}
+                  title={selectedStructured.title}
+                  board="Sindh Board"
+                  classLevel={selectedStructured.classLevel}
+                  subject={selectedStructured.subject}
+                  sourceHint="Admin Structured Note"
+                  contentStatus={selectedStructured.contentStatus}
+                />
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 no-print">
+              <SaveOfflineButton
+                id={`note:${selectedStructured.id}`}
+                kind="note"
+                title={selectedStructured.title}
+                subject={selectedStructured.subject}
+                classLevel={selectedStructured.classLevel}
+                board="Sindh Board"
+                summary={selectedStructured.overview}
+                content={`${selectedStructured.title}\n\n${selectedStructured.overview}\n\n${selectedStructured.explanations}\n\nQuick Revision:\n${selectedStructured.quickRevisionSheet}`}
+                route={`/app/notes?note=${encodeURIComponent(selectedStructured.id)}`}
+              />
               <button
                 type="button"
                 onClick={() => toggleBookmarkNote(selectedStructured.id)}
@@ -845,6 +872,19 @@ export const NotesLibraryPage: React.FC = () => {
               <span>{selectedCurated.sourceLabel}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2 no-print">
+              <SaveOfflineButton
+                id={`note:${selectedCurated.id}`}
+                kind="note"
+                title={selectedCurated.title}
+                subject={selectedCurated.subject}
+                classLevel={selectedCurated.classLevel}
+                board="Sindh Board"
+                summary={selectedCurated.quickSummary}
+                content={selectedCurated.content}
+                sourceUrl={selectedCurated.pdfUrl}
+                fileName={selectedCurated.fileName}
+                route={`/app/notes?note=${encodeURIComponent(selectedCurated.id)}`}
+              />
               <button
                 type="button"
                 onClick={() => toggleBookmarkNote(selectedCurated.id)}
@@ -933,6 +973,19 @@ export const NotesLibraryPage: React.FC = () => {
               {selectedCurated.title}
             </h2>
             <p className="mt-1 text-xs text-slate-600 dark:text-[#A8B7CA]">{selectedCurated.quickSummary}</p>
+            <div className="mt-2">
+              <SyllabusBadge
+                showDetails
+                itemType="note"
+                itemId={selectedCurated.id}
+                title={selectedCurated.title}
+                board="Sindh Board"
+                classLevel={selectedCurated.classLevel}
+                subject={selectedCurated.subject}
+                yearHint={selectedCurated.sourceLabel}
+                sourceHint={selectedCurated.sourceLabel}
+              />
+            </div>
           </div>
 
           {aiSummary && (
@@ -948,6 +1001,16 @@ export const NotesLibraryPage: React.FC = () => {
               title={selectedCurated.title}
               lowBandwidth={lowBandwidth}
               heightClass="h-[68vh]"
+              saveOfflineMeta={{
+                id: `note:${selectedCurated.id}`,
+                kind: 'note',
+                subject: selectedCurated.subject,
+                classLevel: selectedCurated.classLevel,
+                board: 'Sindh Board',
+                summary: selectedCurated.chapter,
+                content: selectedCurated.content,
+                route: `/app/notes?note=${encodeURIComponent(selectedCurated.id)}`,
+              }}
             />
           ) : (
             <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-5 dark:border-[#1E3554] dark:bg-[#0D1B2D] max-h-[68vh] overflow-y-auto">
@@ -967,6 +1030,19 @@ export const NotesLibraryPage: React.FC = () => {
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2 no-print">
+              <SaveOfflineButton
+                id={`note:${selectedUploadedPdf.id}`}
+                kind="note"
+                title={selectedUploadedPdf.title}
+                subject={selectedUploadedPdf.subject}
+                classLevel={selectedUploadedPdf.classLevel}
+                board={selectedUploadedPdf.board}
+                summary={selectedUploadedPdf.description}
+                content={selectedUploadedPdf.extractedText || selectedUploadedPdf.extractedSnippet || selectedUploadedPdf.description}
+                sourceUrl={selectedUploadedPdf.pdfUrl}
+                fileName={selectedUploadedPdf.fileName}
+                route={`/app/notes?note=${encodeURIComponent(selectedUploadedPdf.id)}`}
+              />
               <button
                 type="button"
                 onClick={() => toggleBookmarkNote(selectedUploadedPdf.id)}
@@ -982,11 +1058,7 @@ export const NotesLibraryPage: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => {
-                  const next = !lowBandwidth;
-                  setLowBandwidth(next);
-                  setLowBandwidthMode(next);
-                }}
+                onClick={() => setLowBandwidth(!lowBandwidth)}
                 className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
                   lowBandwidth
                     ? 'border-amber-500/50 bg-amber-500/15 text-amber-800 dark:text-amber-300'
@@ -994,7 +1066,7 @@ export const NotesLibraryPage: React.FC = () => {
                 }`}
               >
                 <Wifi className="h-3.5 w-3.5" />
-                <span>{lowBandwidth ? 'Low-Bandwidth: On' : 'Low-Bandwidth'}</span>
+                <span>{lowBandwidth ? t('lowBandwidthOn') : t('lowBandwidthOff')}</span>
               </button>
 
               <button
@@ -1058,6 +1130,20 @@ export const NotesLibraryPage: React.FC = () => {
             <h2 className="mt-1 font-display text-lg font-bold text-slate-900 dark:text-white">
               {selectedUploadedPdf.title}
             </h2>
+            <div className="mt-2">
+              <SyllabusBadge
+                showDetails
+                itemType="note"
+                itemId={selectedUploadedPdf.id}
+                title={selectedUploadedPdf.title}
+                board={selectedUploadedPdf.board}
+                classLevel={selectedUploadedPdf.classLevel}
+                subject={selectedUploadedPdf.subject}
+                yearHint={selectedUploadedPdf.year}
+                sourceHint={selectedUploadedPdf.board}
+                contentStatus={selectedUploadedPdf.contentStatus}
+              />
+            </div>
             <p className="mt-1 text-xs text-slate-600 dark:text-[#A8B7CA]">{selectedUploadedPdf.description}</p>
           </div>
 
@@ -1075,6 +1161,19 @@ export const NotesLibraryPage: React.FC = () => {
               fileName={selectedUploadedPdf.fileName}
               lowBandwidth={lowBandwidth}
               heightClass="h-[68vh]"
+              saveOfflineMeta={{
+                id: `note:${selectedUploadedPdf.id}`,
+                kind: 'note',
+                subject: selectedUploadedPdf.subject,
+                classLevel: selectedUploadedPdf.classLevel,
+                board: selectedUploadedPdf.board || 'Sindh Board',
+                summary: selectedUploadedPdf.description,
+                content:
+                  selectedUploadedPdf.extractedText ||
+                  selectedUploadedPdf.extractedSnippet ||
+                  selectedUploadedPdf.description,
+                route: `/app/notes?note=${encodeURIComponent(selectedUploadedPdf.id)}`,
+              }}
             />
           ) : (
             <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-5 dark:border-[#1E3554] dark:bg-[#0D1B2D] max-h-[68vh] overflow-y-auto space-y-2 text-xs leading-relaxed text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
@@ -1095,6 +1194,17 @@ export const NotesLibraryPage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2 no-print">
               {selectedNote && (
                 <>
+                  <SaveOfflineButton
+                    id={`note:${selectedNote.id}`}
+                    kind="note"
+                    title={title || selectedNote.title}
+                    subject={subject}
+                    classLevel={classLevel}
+                    board="Personal Note"
+                    summary={chapter}
+                    content={content}
+                    route={`/app/notes?note=${encodeURIComponent(selectedNote.id)}`}
+                  />
                   <button
                     type="button"
                     onClick={() => toggleBookmarkNote(selectedNote.id)}

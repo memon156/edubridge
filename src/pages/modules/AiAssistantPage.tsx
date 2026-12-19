@@ -1245,6 +1245,14 @@ export const AiAssistantPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      {!isOnline && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-500/40 bg-amber-500/12 px-4 py-2.5 text-xs font-medium text-amber-900 dark:text-amber-200"
+        >
+          {t('offlineAiNotice')}
+        </div>
+      )}
       {/* Mobile Controls Accordion Button */}
       <div className="lg:hidden flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2.5 dark:border-[#1E3554] dark:bg-[#12243A]">
         <div className="min-w-0">

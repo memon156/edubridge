@@ -13,7 +13,21 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { getPdfDownloadUrl, normalizeCacheUrl } from '../utils/offlineCache';
+import { useEdu } from '../context/EduContext';
+import { getPdfDownloadUrl, isFirebaseStoragePdfUrl, normalizeCacheUrl } from '../utils/offlineCache';
+import type { OfflineItemKind } from '../utils/offlineDb';
+import { SaveOfflineButton } from './SaveOfflineButton';
+
+export interface PdfSaveOfflineMeta {
+  id: string;
+  kind: OfflineItemKind;
+  subject: string;
+  classLevel: string;
+  board?: string;
+  summary?: string;
+  content?: string;
+  route?: string;
+}
 
 interface PdfInlineViewerProps {
   url: string;
@@ -21,6 +35,44 @@ interface PdfInlineViewerProps {
   fileName?: string;
   lowBandwidth?: boolean;
   heightClass?: string;
+  saveOfflineMeta?: PdfSaveOfflineMeta;
+}
+
+export type PdfDeliveryErrorKey =
+  | 'pdfErrorOffline'
+  | 'pdfErrorNotFound'
+  | 'pdfErrorForbidden'
+  | 'pdfErrorCors'
+  | 'pdfErrorTimeout'
+  | 'pdfErrorGeneric';
+
+export function classifyPdfDeliveryError(
+  err: unknown,
+  isOffline = false
+): { key: PdfDeliveryErrorKey; status?: number; name: string } {
+  const name =
+    err && typeof err === 'object' && 'name' in err ? String((err as { name?: unknown }).name || 'Error') : 'Error';
+  const statusRaw =
+    err && typeof err === 'object' && 'status' in err ? Number((err as { status?: unknown }).status) : NaN;
+  const status = Number.isFinite(statusRaw) ? statusRaw : undefined;
+  const raw = err instanceof Error ? err.message : String(err || '');
+
+  if (isOffline) {
+    return { key: 'pdfErrorOffline', status, name };
+  }
+  if (status === 404 || status === 410 || /Missing PDF|404|not found/i.test(raw)) {
+    return { key: 'pdfErrorNotFound', status, name };
+  }
+  if (status === 401 || status === 403 || /unauthorized|forbidden|permission/i.test(raw)) {
+    return { key: 'pdfErrorForbidden', status, name };
+  }
+  if (/CORS|Cross-origin|Failed to fetch|NetworkError/i.test(raw)) {
+    return { key: 'pdfErrorCors', status, name };
+  }
+  if (status === 408 || status === 504 || /timeout|timed out|abort/i.test(raw)) {
+    return { key: 'pdfErrorTimeout', status, name };
+  }
+  return { key: 'pdfErrorGeneric', status, name };
 }
 
 function isRenderablePdfUrl(rawUrl: string): boolean {
@@ -83,7 +135,9 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
   fileName,
   lowBandwidth = false,
   heightClass = 'h-[65vh]',
+  saveOfflineMeta,
 }) => {
+  const { t, isOnline } = useEdu();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
@@ -107,9 +161,12 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
   const [loadingDoc, setLoadingDoc] = useState(true);
   const [renderingPage, setRenderingPage] = useState(false);
   const [loadPct, setLoadPct] = useState<number | null>(null);
+  const [loadedBytes, setLoadedBytes] = useState(0);
+  const [totalBytes, setTotalBytes] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
   const [diagnosticNote, setDiagnosticNote] = useState('');
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [pageRetryNonce, setPageRetryNonce] = useState(0);
   const [containerWidth, setContainerWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? Math.max(280, Math.min(820, window.innerWidth - 56)) : 720
   );
@@ -117,6 +174,13 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
   const canRenderWithPdfJs = isRenderablePdfUrl(url);
   const baseUrl = normalizeCacheUrl(url);
   const downloadHref = getPdfDownloadUrl(url);
+  const isBlobCopy = url.startsWith('blob:') || url.startsWith('data:application/pdf');
+  const isCloudCopy = isFirebaseStoragePdfUrl(url);
+  const sourceBadge = isBlobCopy
+    ? { label: t('pdfOfflineCopy'), cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' }
+    : isCloudCopy
+    ? { label: t('pdfCloudHosted'), cls: 'bg-sky-500/15 text-sky-700 dark:text-[#28C7F7] border-sky-500/30' }
+    : { label: t('pdfServerHosted'), cls: 'bg-slate-500/10 text-slate-600 dark:text-[#A8B7CA] border-slate-300/60 dark:border-[#1E3554]' };
 
   // Measure viewport container width with debounce to avoid scrollbar-resize render storms
   useEffect(() => {
@@ -165,6 +229,8 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
     setErrorMsg('');
     setDiagnosticNote('');
     setLoadPct(null);
+    setLoadedBytes(0);
+    setTotalBytes(0);
 
     if (!canRenderWithPdfJs) {
       setLoadingDoc(false);
@@ -186,36 +252,19 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
         pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
 
         const docOptions = buildPdfJsDocumentOptions(url, lowBandwidth);
-        console.info('[PdfInlineViewer] load_start', {
-          url,
-          lowBandwidth,
-          rangeChunkSize: docOptions.rangeChunkSize,
-          disableRange: docOptions.disableRange,
-          disableStream: docOptions.disableStream,
-          disableAutoFetch: docOptions.disableAutoFetch,
-        });
-
         loadingTask = pdfjsLib.getDocument(docOptions);
         loadingTaskRef.current = loadingTask;
 
-        let lastLoggedPct = -20;
         loadingTask.onProgress = (progressData: { loaded: number; total?: number }) => {
           if (cancelled) return;
           const total = progressData.total || 0;
           loadStatsRef.current.loadedBytes = progressData.loaded;
+          setLoadedBytes(progressData.loaded);
           if (total > 0) {
             loadStatsRef.current.totalBytes = total;
+            setTotalBytes(total);
             const pct = Math.min(100, Math.round((progressData.loaded / total) * 100));
             setLoadPct(pct);
-            if (pct - lastLoggedPct >= 15 || lastLoggedPct < 0) {
-              lastLoggedPct = pct;
-              console.info('[PdfInlineViewer] progress', {
-                url,
-                loadedBytes: progressData.loaded,
-                totalBytes: total,
-                percent: pct,
-              });
-            }
           }
         };
 
@@ -255,20 +304,14 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
           totalBytes: loadStatsRef.current.totalBytes,
         });
 
+        const classified = classifyPdfDeliveryError(err, !isOnline && !isBlobCopy);
         const sizeNote =
           loadStatsRef.current.totalBytes > 0
             ? `File size: ${formatMbLabel(loadStatsRef.current.totalBytes)}`
             : '';
-        const statusNote = Number.isFinite(status) ? `HTTP ${status}` : name;
+        const statusNote = classified.status !== undefined ? `HTTP ${classified.status}` : classified.name;
         setDiagnosticNote([statusNote, sizeNote].filter(Boolean).join(' • '));
-
-        const friendly =
-          raw.includes('Missing PDF') || raw.includes('Unexpected server response') || raw.includes('404')
-            ? 'This PDF file could not be loaded from the server. Check connection or try again.'
-            : raw.includes('CORS') || raw.includes('Failed to fetch')
-            ? 'Cross-origin restrictions prevented inline preview. Use Open in Browser Tab or Download PDF.'
-            : raw;
-        setErrorMsg(friendly);
+        setErrorMsg(t(classified.key));
         setLoadingDoc(false);
       }
     })();
@@ -290,7 +333,7 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
         canvasEl.height = 0;
       }
     };
-  }, [url, baseUrl, lowBandwidth, canRenderWithPdfJs, reloadNonce]);
+  }, [url, baseUrl, lowBandwidth, canRenderWithPdfJs, reloadNonce, isOnline, isBlobCopy, t]);
 
   // Render active PDF page sequentially onto canvas and release per-page decoded resources promptly
   useEffect(() => {
@@ -378,8 +421,9 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
         message: err instanceof Error ? err.message : String(err),
       });
       setRenderingPage(false);
-      setDiagnosticNote(`Page ${pageNum} • ${name || 'RenderError'}`);
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to render this PDF page.');
+      const classified = classifyPdfDeliveryError(err, !isOnline && !isBlobCopy);
+      setDiagnosticNote(`${t('pdfPageOf')} ${pageNum} • ${classified.name}`);
+      setErrorMsg(t(classified.key));
     });
 
     return () => {
@@ -388,7 +432,7 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
         activeRenderRef.current.task.cancel();
       }
     };
-  }, [url, pageNum, numPages, zoom, containerWidth, loadingDoc, errorMsg]);
+  }, [url, pageNum, numPages, zoom, containerWidth, loadingDoc, errorMsg, pageRetryNonce, isOnline, isBlobCopy, t]);
 
   function goToPage(nextPage: number) {
     if (!numPages) return;
@@ -411,17 +455,17 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
     return (
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-center dark:border-[#1E3554] dark:bg-[#0D1B2D] space-y-3">
         <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-          This PDF is hosted on an external portal ({title}). Open it directly in your browser tab:
+          {t('pdfExternalNotice')} ({title})
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2">
           <a
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] touch-manipulation"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] touch-manipulation"
           >
             <ExternalLink className="h-3.5 w-3.5" />
-            <span>Open External PDF</span>
+            <span>{t('pdfOpenExternal')}</span>
           </a>
         </div>
       </div>
@@ -438,15 +482,15 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
     <div className={wrapperClass}>
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-[#1E3554] dark:bg-[#0D1B2D]">
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
             disabled={pageNum <= 1 || loadingDoc}
             onClick={() => goToPage(pageNum - 1)}
-            className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-[#1E3554] dark:text-slate-200 dark:hover:bg-[#12243A] touch-manipulation"
-            aria-label="Previous page"
+            className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-[#1E3554] dark:text-slate-200 dark:hover:bg-[#12243A] touch-manipulation"
+            aria-label={t('pdfPreviousPage')}
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
           </button>
 
           <form onSubmit={handlePageInputSubmit} className="inline-flex items-center gap-1 text-xs">
@@ -457,8 +501,8 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
               onChange={(e) => setPageInput(e.target.value)}
               onBlur={() => goToPage(parseInt(pageInput, 10) || pageNum)}
               disabled={loadingDoc || !numPages}
-              className="w-12 min-h-[36px] rounded-md border border-slate-200 bg-slate-50 px-1.5 py-1 text-center font-mono text-xs font-semibold text-slate-900 dark:border-[#1E3554] dark:bg-[#12243A] dark:text-white"
-              aria-label="Page number"
+              className="w-12 min-h-[40px] sm:min-h-[36px] rounded-md border border-slate-200 bg-slate-50 px-1.5 py-1 text-center font-mono text-xs font-semibold text-slate-900 dark:border-[#1E3554] dark:bg-[#12243A] dark:text-white"
+              aria-label={t('pdfPageLabel')}
             />
             <span className="text-slate-500 dark:text-[#A8B7CA] tabular-nums">
               / {numPages || '—'}
@@ -469,68 +513,98 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
             type="button"
             disabled={!numPages || pageNum >= numPages || loadingDoc}
             onClick={() => goToPage(pageNum + 1)}
-            className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-[#1E3554] dark:text-slate-200 dark:hover:bg-[#12243A] touch-manipulation"
-            aria-label="Next page"
+            className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-[#1E3554] dark:text-slate-200 dark:hover:bg-[#12243A] touch-manipulation"
+            aria-label={t('pdfNextPage')}
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-4 w-4 rtl:rotate-180" />
           </button>
+
+          <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${sourceBadge.cls}`}>
+            {sourceBadge.label}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.15).toFixed(2))))}
-            className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-[#1E3554] dark:text-slate-200 dark:hover:bg-[#12243A] touch-manipulation"
-            aria-label="Zoom out"
+            className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-[#1E3554] dark:text-slate-200 dark:hover:bg-[#12243A] touch-manipulation"
+            aria-label={t('pdfZoomOut')}
           >
             <ZoomOut className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
             onClick={() => setZoom(1)}
-            className="min-h-[38px] rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-[#1E3554] dark:text-slate-200 dark:hover:bg-[#12243A] tabular-nums touch-manipulation"
+            className="min-h-[44px] sm:min-h-[38px] rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-[#1E3554] dark:text-slate-200 dark:hover:bg-[#12243A] tabular-nums touch-manipulation"
           >
             {Math.round(zoom * 100)}%
           </button>
           <button
             type="button"
             onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.15).toFixed(2))))}
-            className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-[#1E3554] dark:text-slate-200 dark:hover:bg-[#12243A] touch-manipulation"
-            aria-label="Zoom in"
+            className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-[#1E3554] dark:text-slate-200 dark:hover:bg-[#12243A] touch-manipulation"
+            aria-label={t('pdfZoomIn')}
           >
             <ZoomIn className="h-3.5 w-3.5" />
           </button>
 
+          {saveOfflineMeta && !isBlobCopy && (
+            <SaveOfflineButton
+              id={saveOfflineMeta.id}
+              kind={saveOfflineMeta.kind}
+              title={title}
+              subject={saveOfflineMeta.subject}
+              classLevel={saveOfflineMeta.classLevel}
+              board={saveOfflineMeta.board}
+              summary={saveOfflineMeta.summary}
+              content={saveOfflineMeta.content}
+              sourceUrl={normalizeCacheUrl(url)}
+              fileName={fileName}
+              route={saveOfflineMeta.route}
+            />
+          )}
+
           <button
             type="button"
             onClick={() => setFullscreen((v) => !v)}
-            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-[#1E3554] dark:text-slate-200 dark:hover:bg-[#12243A] touch-manipulation"
-            aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen reader'}
+            className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-[#1E3554] dark:text-slate-200 dark:hover:bg-[#12243A] touch-manipulation"
+            aria-label={fullscreen ? t('pdfExitFullscreen') : t('pdfFullscreen')}
           >
             {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-            <span className="hidden sm:inline">{fullscreen ? 'Exit' : 'Fullscreen'}</span>
+            <span className="hidden sm:inline">{fullscreen ? t('pdfExitFullscreen') : t('pdfFullscreen')}</span>
           </button>
 
           <a
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-[#1E3554] dark:text-slate-200 dark:hover:bg-[#12243A] touch-manipulation"
+            className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-[#1E3554] dark:text-slate-200 dark:hover:bg-[#12243A] touch-manipulation"
           >
             <ExternalLink className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Full Tab</span>
+            <span className="hidden sm:inline">{t('pdfFullTab')}</span>
           </a>
 
           <a
             href={downloadHref}
             download={fileName || undefined}
-            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-[#28C7F7] px-2.5 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] touch-manipulation"
+            className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1 rounded-lg bg-[#28C7F7] px-2.5 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] touch-manipulation"
           >
             <Download className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Download</span>
+            <span className="hidden sm:inline">{t('pdfDownloadFile')}</span>
           </a>
         </div>
       </div>
+
+      {/* Streaming Progress Strip */}
+      {loadingDoc && (
+        <div className="h-1 w-full bg-slate-200 dark:bg-[#1E3554] overflow-hidden">
+          <div
+            className="h-full bg-[#28C7F7] transition-[width] duration-200"
+            style={{ width: `${loadPct !== null ? Math.max(8, loadPct) : 25}%` }}
+          />
+        </div>
+      )}
 
       {/* Canvas Viewport */}
       <div
@@ -538,45 +612,59 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
         className={`${viewportHeightClass} w-full overflow-auto p-3 flex flex-col items-start sm:items-center`}
       >
         {loadingDoc ? (
-          <div className="m-auto flex flex-col items-center gap-2 text-center py-12">
+          <div className="m-auto flex flex-col items-center gap-3 text-center py-12 px-4 max-w-sm">
             <Loader2 className="h-7 w-7 animate-spin text-[#28C7F7]" />
-            <p className="text-xs font-semibold text-slate-600 dark:text-[#A8B7CA] tabular-nums">
-              {loadPct !== null ? `Streaming PDF (${loadPct}%)...` : 'Loading PDF pages...'}
+            <p className="text-xs font-semibold text-slate-700 dark:text-[#A8B7CA] tabular-nums">
+              {loadPct !== null ? `${t('pdfStreamingProgress')} (${loadPct}%)` : t('pdfLoadingPages')}
             </p>
+            {loadedBytes > 0 && (
+              <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                {formatMbLabel(loadedBytes)}
+                {totalBytes > 0 ? ` / ${formatMbLabel(totalBytes)}` : ''}
+              </p>
+            )}
           </div>
         ) : errorMsg ? (
           <div className="m-auto w-full max-w-2xl space-y-4 py-2">
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-5 text-center space-y-3">
+            <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-5 text-center space-y-3">
               <AlertCircle className="h-6 w-6 text-rose-500 mx-auto" />
-              <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">{errorMsg}</p>
+              <p className="text-xs font-semibold text-rose-700 dark:text-rose-300 leading-relaxed">{errorMsg}</p>
               {diagnosticNote && (
                 <p className="text-[11px] font-mono text-rose-600/80 dark:text-rose-300/80">{diagnosticNote}</p>
               )}
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setReloadNonce((n) => n + 1)}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] touch-manipulation"
+                  onClick={() => {
+                    setErrorMsg('');
+                    setDiagnosticNote('');
+                    if (pdfDocRef.current) {
+                      setPageRetryNonce((n) => n + 1);
+                    } else {
+                      setReloadNonce((n) => n + 1);
+                    }
+                  }}
+                  className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] touch-manipulation"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Retry Reader</span>
+                  <span>{t('pdfRetryReader')}</span>
                 </button>
                 <a
                   href={url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-[#1E3554] dark:bg-[#12243A] dark:text-slate-200 touch-manipulation"
+                  className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-[#1E3554] dark:bg-[#12243A] dark:text-slate-200 touch-manipulation"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
-                  <span>Open in Browser Tab</span>
+                  <span>{t('pdfOpenInTab')}</span>
                 </a>
                 <a
                   href={downloadHref}
                   download={fileName || undefined}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-[#1E3554] dark:bg-[#12243A] dark:text-slate-200 touch-manipulation"
+                  className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-[#1E3554] dark:bg-[#12243A] dark:text-slate-200 touch-manipulation"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  <span>Download PDF</span>
+                  <span>{t('pdfDownloadFile')}</span>
                 </a>
               </div>
             </div>

@@ -27,7 +27,7 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
 
   return (
     <PublicLayout>
-      <div className="mx-auto max-w-md px-6 py-16">
+      <div className="mx-auto max-w-md px-4 sm:px-6 py-10 sm:py-16">
         <div className="rounded-2xl border border-slate-200 bg-white p-7 dark:border-[#1E3554] dark:bg-[#12243A] space-y-5 shadow-lg">
           {authSession ? (
             <div className="space-y-4 text-center">

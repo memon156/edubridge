@@ -77,7 +77,7 @@ export const AdminPdfUploadQueuePanel: React.FC<{
   onFlash?: (msg: string) => void;
   onError?: (msg: string) => void;
 }> = ({ onFlash, onError }) => {
-  const { allSubjects } = useEdu();
+  const { allSubjects, isOnline, t } = useEdu();
   const {
     serverJobs,
     jobStats,
@@ -313,9 +313,20 @@ export const AdminPdfUploadQueuePanel: React.FC<{
         </div>
 
         {/* Honest Mobile & Browser Suspend Explanation */}
-        <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 px-3.5 py-2.5 text-[11px] text-sky-900 dark:text-sky-200 leading-relaxed">
-          <strong>Mobile &amp; Slow Network Reliability:</strong> Files stream in resilient <strong>2 MB chunks</strong>. If your connection drops or your phone pauses the browser mid-upload, uploaded chunks stay saved on the server and resume automatically when you return. Once the status reaches <strong>Uploaded</strong>, PDF text extraction, Sindh Board classification, and library publishing run completely on the server—even if you lock your phone or close the tab.
+        <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 px-3.5 py-2.5 text-[11px] text-sky-900 dark:text-sky-200 leading-relaxed space-y-1">
+          <p>
+            <strong>Mobile &amp; Slow Network Reliability:</strong> Files stream in resilient <strong>2 MB chunks</strong>. If your connection drops or your phone pauses the browser mid-upload, uploaded chunks stay saved on the server and resume automatically when you return. Once the status reaches <strong>Uploaded</strong>, PDF text extraction, Sindh Board classification, and library publishing run completely on the server—even if you lock your phone or close the tab.
+          </p>
+          <p>
+            <strong>Cloud Persistence (Firebase Storage):</strong> Completed PDFs are uploaded to Firebase Storage for a persistent HTTPS URL (with automatic fallback to the server copy if Firebase Storage or <code>storage.rules</code> is not yet enabled in the Firebase Console).
+          </p>
         </div>
+
+        {!isOnline && (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200">
+            {t('offlineUploadsNotice')}
+          </div>
+        )}
 
         {/* Drag & Drop Target */}
         <label
