@@ -20,6 +20,7 @@ export const AdminSyllabusFreshnessPanel: React.FC<{ onFlash?: (msg: string) => 
   const [typeFilter, setTypeFilter] = useState<'all' | SyllabusItemType>('all');
   const [classFilter, setClassFilter] = useState<'all' | '9' | '10'>('all');
   const [subjectFilter, setSubjectFilter] = useState<string>('all');
+  const [yearFilter, setYearFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [draftYear, setDraftYear] = useState('');
@@ -125,6 +126,14 @@ export const AdminSyllabusFreshnessPanel: React.FC<{ onFlash?: (msg: string) => 
     return { total: allItems.length, verified, outdated, needsReview };
   }, [allItems]);
 
+  const availableYears = useMemo(() => {
+    const years = new Set<number>();
+    for (const item of allItems) {
+      if (typeof item.syllabusYear === 'number') years.add(item.syllabusYear);
+    }
+    return Array.from(years).sort((a, b) => b - a);
+  }, [allItems]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allItems.filter((item) => {
@@ -132,13 +141,21 @@ export const AdminSyllabusFreshnessPanel: React.FC<{ onFlash?: (msg: string) => 
       if (typeFilter !== 'all' && item.itemType !== typeFilter) return false;
       if (classFilter !== 'all' && item.classLevel !== classFilter) return false;
       if (subjectFilter !== 'all' && item.subject !== subjectFilter) return false;
+      if (yearFilter !== 'all') {
+        if (yearFilter === 'unset' && item.syllabusYear !== null && item.syllabusYear !== undefined) {
+          return false;
+        }
+        if (yearFilter !== 'unset' && String(item.syllabusYear ?? '') !== yearFilter) {
+          return false;
+        }
+      }
       if (q) {
         const hay = `${item.title} ${item.board} ${item.subject} ${item.source} ${item.syllabusYear ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [allItems, statusFilter, typeFilter, classFilter, subjectFilter, search]);
+  }, [allItems, statusFilter, typeFilter, classFilter, subjectFilter, yearFilter, search]);
 
   function markStatus(item: SyllabusMetadataItem, status: SyllabusFreshnessStatus) {
     const today = new Date().toISOString().slice(0, 10);
@@ -227,7 +244,7 @@ export const AdminSyllabusFreshnessPanel: React.FC<{ onFlash?: (msg: string) => 
         </div>
 
         {/* Filters */}
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-6">
           <div className="relative lg:col-span-2">
             <Search className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input
@@ -257,6 +274,20 @@ export const AdminSyllabusFreshnessPanel: React.FC<{ onFlash?: (msg: string) => 
             <option value="textbook">Textbooks</option>
             <option value="paper">Past Papers</option>
             <option value="note">Notes</option>
+          </select>
+          <select
+            aria-label={t('syllabusYearLabel')}
+            value={yearFilter}
+            onChange={(e) => setYearFilter(e.target.value)}
+            className="min-h-[40px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
+          >
+            <option value="all">{t('syllabusYearFilterAll')}</option>
+            <option value="unset">{t('syllabusYearUnset')}</option>
+            {availableYears.map((y) => (
+              <option key={y} value={String(y)}>
+                {y}
+              </option>
+            ))}
           </select>
           <div className="flex gap-2">
             <select

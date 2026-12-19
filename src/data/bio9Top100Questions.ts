@@ -1,7 +1,5 @@
 import type { SolvedQuestion } from '../types/edu';
 
-const SOURCE_REFERENCE = 'Class 9 Biology – Top 100 Conceptual & Board Questions';
-
 export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
   // =========================================================================
   // Chapter 1 – Introduction to Biology (Q1–Q10)
@@ -19,8 +17,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is biology considered an interdisciplinary science?',
     answer:
       'Biology is connected with other branches of science because living organisms involve chemical, physical and mathematical processes. For example, biochemistry studies chemical reactions in organisms, while biophysics studies physical processes in living things.',
@@ -40,8 +37,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between botany, zoology and microbiology.',
     answer:
       '• Botany: Study of plants.\n• Zoology: Study of animals.\n• Microbiology: Study of microorganisms.',
@@ -61,8 +57,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the difference between morphology and anatomy?',
     answer:
       '• Morphology deals with the external form and structure of organisms.\n• Anatomy deals with the internal structure of organisms.',
@@ -81,8 +76,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is cell biology important in medical science?',
     answer:
       'Cell biology helps scientists understand cell structure, cell functions and cellular diseases. It also helps in developing treatments for diseases such as cancer.',
@@ -101,8 +95,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between physiology and histology.',
     answer:
       '• Physiology studies the functions of living organisms and their parts.\n• Histology studies the microscopic structure of tissues.',
@@ -121,8 +114,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the importance of taxonomy in biology?',
     answer:
       'Taxonomy helps identify, classify and name organisms. It makes the study of millions of different organisms easier and more systematic.',
@@ -141,8 +133,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'How is biochemistry different from biophysics?',
     answer:
       'Biochemistry studies chemical substances and reactions in living organisms, whereas biophysics applies the principles of physics to biological processes.',
@@ -161,8 +152,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is biology important for agriculture?',
     answer:
       'Biology helps improve crop production, control plant diseases, develop better seeds and understand soil organisms. It also helps farmers protect crops from pests.',
@@ -181,8 +171,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is biotechnology, and how is it useful?',
     answer:
       'Biotechnology is the use of living organisms, cells or biological processes to produce useful products. It is used in medicine, agriculture and food production.',
@@ -201,8 +190,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between genetics and molecular biology.',
     answer:
       '• Genetics studies heredity and variation in organisms.\n• Molecular biology studies biological activities at the molecular level, especially DNA, RNA and proteins.',
@@ -225,8 +213,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the biological method?',
     answer:
       'The biological method is a systematic scientific procedure used to solve biological problems through observation, hypothesis, deduction, experimentation and conclusion.',
@@ -245,8 +232,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is observation considered the first step in the biological method?',
     answer:
       'Observation helps scientists identify a problem and collect initial information. Without observation, it is difficult to develop a meaningful scientific question.',
@@ -265,8 +251,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between hypothesis and theory.',
     answer:
       '• Hypothesis: A proposed explanation that can be tested through experiments.\n• Theory: A well-supported scientific explanation based on extensive evidence and repeated testing.',
@@ -285,8 +270,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is a deduction in biological research?',
     answer:
       'A deduction is a logical prediction made from a hypothesis. It describes what should happen if the hypothesis is correct.',
@@ -305,8 +289,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why must an experiment have a control group?',
     answer:
       'A control group provides a standard for comparison. It helps scientists determine whether the observed changes are caused by the tested factor.',
@@ -325,8 +308,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the difference between independent and dependent variables?',
     answer:
       '• Independent variable: The factor deliberately changed by the researcher.\n• Dependent variable: The factor measured to observe the effect of that change.',
@@ -345,8 +327,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why should an experiment be repeated?',
     answer:
       'Repeating experiments helps check the reliability of results, reduces the effect of random errors and increases confidence in the findings.',
@@ -365,8 +346,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the importance of data collection in biological research?',
     answer:
       'Data collection provides evidence for analysing experimental results. It helps scientists identify patterns and draw logical conclusions.',
@@ -385,8 +365,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is a hypothesis not considered a proven fact?',
     answer:
       'A hypothesis is only a proposed explanation. It must be tested through experiments and observations. New evidence may support or reject it.',
@@ -405,8 +384,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between qualitative and quantitative observations.',
     answer:
       '• Qualitative observations describe qualities, such as colour, shape and smell.\n• Quantitative observations involve numerical measurements, such as height, mass and temperature.',
@@ -429,8 +407,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is biodiversity, and why is it important?',
     answer:
       'Biodiversity is the variety of living organisms found on Earth. It maintains ecosystem balance, provides food and medicines, and supports environmental stability.',
@@ -449,8 +426,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is classification necessary in biology?',
     answer:
       'Classification organizes organisms into groups according to their similarities and differences. It makes identification, comparison and scientific study easier.',
@@ -469,8 +445,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the taxonomic hierarchy?',
     answer:
       'Taxonomic hierarchy is the arrangement of organisms into different classification levels.\n\nThe main levels are:\nKingdom → Phylum → Class → Order → Family → Genus → Species.',
@@ -490,8 +465,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is species considered the basic unit of classification?',
     answer:
       'Species is the basic unit because it represents a group of similar organisms that can naturally interbreed and produce fertile offspring.',
@@ -510,8 +484,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is binomial nomenclature?',
     answer:
       'Binomial nomenclature is the scientific system of naming organisms using two words: the genus name and the species name.\n\nExample: Homo sapiens.',
@@ -531,8 +504,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why are scientific names preferred over common names?',
     answer:
       'Common names differ between languages and regions. Scientific names provide a universal and standardized identity for each organism.',
@@ -551,8 +523,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between prokaryotes and eukaryotes.',
     answer:
       '1. Nucleus:\n• Prokaryotes: No true nucleus.\n• Eukaryotes: True nucleus present.\n\n2. Organelles:\n• Prokaryotes: No membrane-bound organelles.\n• Eukaryotes: Membrane-bound organelles present.\n\n3. Size:\n• Prokaryotes: Usually smaller.\n• Eukaryotes: Usually larger.\n\n4. Example:\n• Prokaryotes: Bacteria.\n• Eukaryotes: Plants and animals.',
@@ -572,8 +543,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What are the five kingdoms of classification?',
     answer: '1. Monera\n2. Protista\n3. Fungi\n4. Plantae\n5. Animalia',
     keyPoints: ['Monera', 'Protista', 'Fungi', 'Plantae', 'Animalia'],
@@ -591,8 +561,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why are fungi not classified as plants?',
     answer:
       'Fungi lack chlorophyll and cannot prepare their own food through photosynthesis. They obtain nutrients by absorption, whereas most plants make food through photosynthesis.',
@@ -611,8 +580,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the difference between conservation and preservation of biodiversity?',
     answer:
       '• Conservation means protecting and sustainably managing natural resources.\n• Preservation means protecting organisms and habitats from harmful human interference.',
@@ -631,8 +599,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'How does deforestation affect biodiversity?',
     answer:
       'Deforestation destroys natural habitats, reduces food availability, disturbs food chains and can cause the extinction of plant and animal species.',
@@ -655,8 +622,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is the cell called the structural and functional unit of life?',
     answer:
       'All living organisms are made of cells, and cells perform essential life processes such as respiration, growth, nutrition and reproduction. Therefore, the cell is the basic structural and functional unit of life.',
@@ -675,8 +641,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'State the three main points of cell theory.',
     answer:
       '1. All living organisms are made of one or more cells.\n2. The cell is the basic structural and functional unit of life.\n3. All cells arise from pre-existing cells.',
@@ -695,8 +660,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: "Why can't most cells grow indefinitely?",
     answer:
       'As a cell grows, its volume increases faster than its surface area. This decreases the surface-area-to-volume ratio, making the exchange of nutrients and wastes less efficient.',
@@ -715,8 +679,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     diagramId: 'diag-plant-cell',
     question: 'Differentiate between plant and animal cells.',
     answer:
@@ -737,8 +700,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why are mitochondria called the powerhouse of the cell?',
     answer:
       'Mitochondria produce most of the ATP during aerobic respiration. ATP provides energy for various cellular activities.',
@@ -757,8 +719,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the function of ribosomes?',
     answer:
       'Ribosomes are responsible for protein synthesis. They join amino acids together to form proteins according to genetic instructions.',
@@ -777,8 +738,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is the nucleus called the control centre of the cell?',
     answer:
       'The nucleus contains DNA, which controls cellular activities by regulating gene expression and protein synthesis.',
@@ -797,8 +757,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between smooth and rough endoplasmic reticulum.',
     answer:
       '• Rough ER has ribosomes and helps in protein synthesis and transport.\n• Smooth ER lacks ribosomes and helps in lipid synthesis and detoxification.',
@@ -817,8 +776,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the importance of the Golgi apparatus?',
     answer:
       'The Golgi apparatus modifies, sorts and packages proteins and lipids into vesicles for transport to different parts of the cell or outside the cell.',
@@ -837,8 +795,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between diffusion and osmosis.',
     answer:
       '• Diffusion is the movement of particles from a region of higher concentration to lower concentration.\n• Osmosis is the movement of water through a selectively permeable membrane from higher water potential to lower water potential.',
@@ -857,8 +814,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What happens to a plant cell in a hypotonic solution?',
     answer:
       'Water enters the plant cell through osmosis. The vacuole expands and the cell becomes turgid. The cell wall prevents it from bursting under normal conditions.',
@@ -877,8 +833,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is plasmolysis?',
     answer:
       'Plasmolysis is the shrinking of the cell contents away from the cell wall when a plant cell loses water in a hypertonic solution.',
@@ -897,8 +852,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between active and passive transport.',
     answer:
       '1. Energy requirement:\n• Active transport: Requires cellular energy.\n• Passive transport: Does not directly require cellular energy.\n\n2. Concentration gradient:\n• Active transport: Can move substances against a concentration gradient.\n• Passive transport: Moves substances down a concentration gradient.\n\n3. Proteins:\n• Active transport: Uses specific transport proteins.\n• Passive transport: May occur with or without transport proteins.',
@@ -918,8 +872,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why are tissues important in multicellular organisms?',
     answer:
       'Tissues are groups of similar cells working together to perform specific functions. They provide division of labour and make body activities more efficient.',
@@ -942,8 +895,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the cell cycle?',
     answer:
       'The cell cycle is the series of events through which a cell grows, duplicates its DNA and divides to produce new cells.',
@@ -962,8 +914,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is interphase not considered a resting phase?',
     answer:
       'During interphase, the cell is metabolically active. It grows, produces proteins, duplicates organelles and replicates its DNA in preparation for division.',
@@ -982,8 +933,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What are the three stages of interphase?',
     answer:
       '1. G1 phase: Cell growth and normal metabolic activities.\n2. S phase: DNA replication.\n3. G2 phase: Further growth and preparation for cell division.',
@@ -1002,8 +952,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is mitosis called equational division?',
     answer:
       'Mitosis is called equational division because the daughter cells receive the same number of chromosomes as the parent cell.',
@@ -1022,8 +971,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the importance of mitosis in multicellular organisms?',
     answer:
       'Mitosis helps in growth, replacement of damaged cells, repair of tissues and maintenance of chromosome number.',
@@ -1042,8 +990,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What happens during metaphase of mitosis?',
     answer:
       'Chromosomes arrange themselves at the equatorial plane of the cell, and spindle fibres attach to their centromere regions.',
@@ -1062,8 +1009,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between mitosis and meiosis.',
     answer:
       '1. Nuclear divisions:\n• Mitosis: One nuclear division.\n• Meiosis: Two nuclear divisions.\n\n2. Daughter cells:\n• Mitosis: Produces two daughter cells.\n• Meiosis: Usually produces four daughter cells.\n\n3. Chromosome number:\n• Mitosis: Remains the same.\n• Meiosis: Reduced by half.\n\n4. Pairing of homologous chromosomes:\n• Mitosis: No pairing of homologous chromosomes.\n• Meiosis: Homologous chromosomes pair in prophase I.',
@@ -1083,8 +1029,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is meiosis called reduction division?',
     answer:
       'Meiosis is called reduction division because the chromosome number is reduced from diploid (2n) to haploid (n) during meiosis I.',
@@ -1103,8 +1048,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is crossing over, and why is it important?',
     answer:
       'Crossing over is the exchange of genetic material between non-sister chromatids of homologous chromosomes during prophase I. It produces new combinations of genes and increases genetic variation.',
@@ -1123,8 +1067,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between apoptosis and necrosis.',
     answer:
       '1. Nature of cell death:\n• Apoptosis: Programmed cell death.\n• Necrosis: Uncontrolled cell death due to damage.\n\n2. Cause:\n• Apoptosis: Usually a normal biological process.\n• Necrosis: Usually caused by injury or harmful conditions.\n\n3. Inflammation:\n• Apoptosis: Usually does not cause inflammation.\n• Necrosis: Often causes inflammation.',
@@ -1148,8 +1091,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What are enzymes, and why are they called biological catalysts?',
     answer:
       'Enzymes are biological catalysts, mostly proteins, that speed up biochemical reactions without being permanently consumed in the process.',
@@ -1168,8 +1110,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why are enzymes necessary for living organisms?',
     answer:
       'Enzymes lower the activation energy of biochemical reactions. Without enzymes, many reactions would occur too slowly to support life.',
@@ -1188,8 +1129,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is activation energy?',
     answer: 'Activation energy is the minimum energy required to start a chemical reaction.',
     keyPoints: ['Minimum energy required to initiate a reaction'],
@@ -1207,8 +1147,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why are enzymes substrate-specific?',
     answer:
       'Each enzyme has an active site with a particular shape and chemical properties. Only suitable substrates can bind effectively to that active site.',
@@ -1227,8 +1166,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Explain the lock-and-key model of enzyme action.',
     answer:
       'According to the lock-and-key model, the active site of an enzyme has a specific shape that matches its substrate, just as a key fits into a particular lock.',
@@ -1247,8 +1185,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the induced-fit model?',
     answer:
       "The induced-fit model explains that the enzyme's active site changes its shape slightly when the substrate binds, allowing a better fit and effective catalysis.",
@@ -1267,8 +1204,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'How does temperature affect enzyme activity?',
     answer:
       'Increasing temperature generally increases enzyme activity up to an optimum temperature. Above this temperature, the enzyme may denature and lose its activity.',
@@ -1287,8 +1223,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why does extreme pH reduce enzyme activity?',
     answer:
       "Extreme pH changes the charges and structure of the enzyme's active site. This affects substrate binding and may cause denaturation.",
@@ -1307,8 +1242,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between competitive and non-competitive inhibition.',
     answer:
       '1. Binding site:\n• Competitive inhibition: Inhibitor competes with substrate for the active site.\n• Non-competitive inhibition: Inhibitor binds at another site.\n\n2. Effect on catalysis:\n• Competitive inhibition: Blocks substrate binding.\n• Non-competitive inhibition: Changes enzyme activity by altering its function.\n\n3. Effect of increasing substrate:\n• Competitive inhibition: Increasing substrate concentration can often overcome inhibition.\n• Non-competitive inhibition: Increasing substrate concentration generally cannot overcome it.',
@@ -1328,8 +1262,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What are cofactors and coenzymes?',
     answer:
       '• Cofactors are non-protein substances required by some enzymes for their activity. They may be metal ions.\n• Coenzymes are organic cofactors that assist enzymes in carrying out reactions.',
@@ -1352,8 +1285,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is bioenergetics?',
     answer:
       'Bioenergetics is the study of energy transformations in living organisms, including the processes of photosynthesis and cellular respiration.',
@@ -1372,8 +1304,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is ATP called the energy currency of the cell?',
     answer:
       'ATP stores and transfers usable energy for cellular activities. When ATP is broken down into ADP and inorganic phosphate, usable energy is released.',
@@ -1392,8 +1323,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     diagramId: 'diag-photosynthesis',
     question: 'What is the difference between photosynthesis and respiration?',
     answer:
@@ -1414,8 +1344,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is chlorophyll essential for photosynthesis?',
     answer:
       'Chlorophyll absorbs light energy from the Sun and helps convert it into chemical energy during photosynthesis.',
@@ -1434,8 +1363,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     diagramId: 'diag-photosynthesis',
     question: 'What are the two major stages of photosynthesis?',
     answer:
@@ -1455,8 +1383,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why are light-dependent reactions called photochemical reactions?',
     answer:
       'They are called photochemical reactions because they require light energy to drive chemical processes, including water splitting and the formation of ATP and NADPH.',
@@ -1475,8 +1402,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the Calvin cycle?',
     answer:
       'The Calvin cycle is a series of reactions in the stroma of chloroplasts in which carbon dioxide is fixed and used to produce carbohydrates with the help of ATP and NADPH.',
@@ -1495,8 +1421,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is oxygen released during photosynthesis?',
     answer:
       'Oxygen is released when water molecules are split during the light-dependent reactions of photosynthesis.',
@@ -1515,8 +1440,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between aerobic and anaerobic respiration.',
     answer:
       '1. Oxygen requirement:\n• Aerobic respiration: Requires oxygen.\n• Anaerobic respiration: Does not require oxygen.\n\n2. Breakdown of glucose:\n• Aerobic respiration: Complete breakdown of glucose.\n• Anaerobic respiration: Incomplete breakdown of glucose.\n\n3. ATP yield:\n• Aerobic respiration: Produces more ATP.\n• Anaerobic respiration: Produces less ATP.\n\n4. End products:\n• Aerobic respiration: Mainly produces CO₂ and water.\n• Anaerobic respiration: May produce lactic acid or ethanol and CO₂.',
@@ -1536,8 +1460,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why does anaerobic respiration produce less ATP?',
     answer:
       'Anaerobic respiration does not completely break down glucose. Therefore, much of the energy remains stored in the end products instead of being released for ATP production.',
@@ -1556,8 +1479,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What are the main factors affecting photosynthesis?',
     answer:
       '1. Light intensity\n2. Carbon dioxide concentration\n3. Temperature\n4. Availability of water\n5. Chlorophyll content\n\nThese factors can limit the rate of photosynthesis when they are insufficient or unsuitable.',
@@ -1580,8 +1502,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is nutrition, and why is it essential for living organisms?',
     answer:
       'Nutrition is the process of obtaining and using food. It is essential for energy production, growth, repair of tissues and maintenance of body functions.',
@@ -1600,8 +1521,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between autotrophic and heterotrophic nutrition.',
     answer:
       '• Autotrophic nutrition: Organisms prepare their own food from simple inorganic substances, usually through photosynthesis.\n• Heterotrophic nutrition: Organisms obtain food from other organisms or organic matter.',
@@ -1620,8 +1540,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why are green plants called producers?',
     answer:
       'Green plants are called producers because they prepare organic food from carbon dioxide and water using light energy through photosynthesis.',
@@ -1640,8 +1559,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the difference between macronutrients and micronutrients in plants?',
     answer:
       '• Macronutrients are mineral elements required by plants in relatively large amounts, such as nitrogen, phosphorus and potassium.\n• Micronutrients are required in very small amounts, such as iron, zinc and copper.',
@@ -1660,8 +1578,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is nitrogen important for plants?',
     answer:
       'Nitrogen is necessary for making amino acids, proteins, nucleic acids and chlorophyll. Its deficiency can cause poor growth and yellowing of leaves.',
@@ -1680,8 +1597,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between carbohydrates, proteins and fats.',
     answer:
       '• Carbohydrates: Main source of energy.\n• Proteins: Growth and repair of tissues.\n• Fats: Energy storage, insulation and cell membrane formation.',
@@ -1701,8 +1617,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why are vitamins called protective nutrients?',
     answer:
       'Vitamins help regulate body processes and support normal growth, immunity and health. Their deficiency can cause specific diseases.',
@@ -1721,8 +1636,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is a balanced diet?',
     answer:
       "A balanced diet contains carbohydrates, proteins, fats, vitamins, minerals, water and fibre in suitable amounts according to the body's needs.",
@@ -1741,8 +1655,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between deficiency diseases and infectious diseases.',
     answer:
       '• Deficiency diseases develop due to insufficient nutrients in the diet.\n• Infectious diseases are caused by pathogens such as bacteria, viruses, fungi and parasites.',
@@ -1761,8 +1674,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the role of bile in digestion?',
     answer:
       'Bile is produced by the liver and stored in the gallbladder. It emulsifies fats into small droplets, increasing the surface area for lipase action. It also helps neutralize acidic food entering the small intestine.',
@@ -1781,8 +1693,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why does protein digestion begin in the stomach?',
     answer:
       'The stomach releases pepsin, an enzyme that breaks proteins into smaller peptides. Pepsin works effectively in the acidic environment provided by hydrochloric acid.',
@@ -1801,8 +1712,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is the small intestine considered the main site of digestion and absorption?',
     answer:
       'Most chemical digestion is completed in the small intestine. Its villi and microvilli provide a large surface area for absorbing digested nutrients into the blood and lymph.',
@@ -1825,8 +1735,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is transport necessary in multicellular organisms?',
     answer:
       'Multicellular organisms have many cells located far from the external environment. Transport systems deliver nutrients, oxygen and other materials to cells and remove waste products.',
@@ -1845,8 +1754,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between xylem and phloem.',
     answer:
       '1. Substance transported:\n• Xylem: Water and minerals.\n• Phloem: Organic food.\n\n2. Direction:\n• Xylem: Mainly upward transport.\n• Phloem: Transport can occur in different directions.\n\n3. Cell type:\n• Xylem: Mostly consists of dead conducting cells.\n• Phloem: Conducting cells are living.\n\n4. Additional role:\n• Xylem: Also provides mechanical support.\n• Phloem: Mainly transports food.',
@@ -1866,8 +1774,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is transpiration, and why is it important?',
     answer:
       'Transpiration is the loss of water vapour from the aerial parts of plants, mainly through stomata. It helps in the upward movement of water, mineral transport and cooling of plants.',
@@ -1886,8 +1793,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why do plants lose more water on hot and dry days?',
     answer:
       'High temperature increases evaporation, while dry air creates a greater water vapour concentration gradient between the leaf and the atmosphere. This generally increases transpiration.',
@@ -1906,8 +1812,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is translocation in plants?',
     answer:
       'Translocation is the movement of organic food, mainly sugars, through the phloem from sources such as leaves to sinks such as roots, fruits and growing tissues.',
@@ -1926,8 +1831,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is the role of root hairs in water absorption?',
     answer:
       'Root hairs increase the surface area of roots and absorb water from the soil through osmosis. They also help absorb mineral ions.',
@@ -1946,8 +1850,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Differentiate between arteries, veins and capillaries.',
     answer:
       '1. Direction of blood flow:\n• Arteries: Carry blood away from the heart.\n• Veins: Carry blood towards the heart.\n• Capillaries: Connect arterioles and venules.\n\n2. Wall thickness:\n• Arteries: Thick, elastic walls.\n• Veins: Thinner walls.\n• Capillaries: Walls one cell thick.\n\n3. Valves & lumen:\n• Arteries: Usually have no valves along their length.\n• Veins: Often have valves.\n• Capillaries: Very narrow vessels.\n\n4. Blood pressure / function:\n• Arteries: Blood flows under relatively high pressure.\n• Veins: Blood flows under relatively low pressure.\n• Capillaries: Allow exchange of substances.',
@@ -1967,8 +1870,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is the human heart called a double pump?',
     answer:
       'The right side of the heart pumps blood to the lungs for oxygenation, while the left side pumps oxygen-rich blood to the rest of the body.',
@@ -1987,8 +1889,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What is double circulation?',
     answer:
       'Double circulation is the circulation in which blood passes through the heart twice during one complete circuit of the body.\n\nIt consists of:\n1. Pulmonary circulation: Heart → Lungs → Heart.\n2. Systemic circulation: Heart → Body → Heart.',
@@ -2007,8 +1908,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'Why is the wall of the left ventricle thicker than the right ventricle?',
     answer:
       'The left ventricle pumps blood throughout the entire body and needs to generate greater pressure. The right ventricle pumps blood only to the nearby lungs, so its wall is thinner.',
@@ -2027,8 +1927,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What are the major components of blood and their functions?',
     answer:
       '1. Plasma: Transports nutrients, hormones, wastes and other substances.\n2. Red blood cells: Transport oxygen with the help of haemoglobin.\n3. White blood cells: Protect the body against infections.\n4. Platelets: Help in blood clotting.',
@@ -2047,8 +1946,7 @@ export const BIO_9_TOP_100_QUESTIONS: SolvedQuestion[] = [
     isBoardImportant: true,
     contentStatus: 'published',
     language: 'English',
-    sourceTier: 'stbb-textbook',
-    sourceReference: SOURCE_REFERENCE,
+    sourceTier: 'ai-conceptual-practice',
     question: 'What would happen if the valves of the heart did not function properly?',
     answer:
       'Blood could flow backwards instead of moving in the correct direction. This would reduce the efficiency of blood circulation and increase the workload on the heart.',

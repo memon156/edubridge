@@ -1290,8 +1290,10 @@ export async function deletePdfJobFromFirestore(jobId: string): Promise<void> {
 export async function checkIsFirebaseAdmin(uid: string): Promise<boolean> {
   if (!uid) return false;
   try {
-    const snap = await getDoc(doc(db, 'admins', uid));
-    return snap.exists();
+    const user = auth.currentUser;
+    if (!user || user.uid !== uid) return false;
+    const tokenResult = await user.getIdTokenResult();
+    return tokenResult.claims?.admin === true;
   } catch {
     return false;
   }

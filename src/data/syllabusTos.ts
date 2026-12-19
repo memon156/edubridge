@@ -12,6 +12,7 @@ export interface ChapterTosRow {
 export interface SubjectTosBlueprint {
   classLevel: ClassLevel;
   subject: SubjectId;
+  isEstimated: true;
   boardAuthority: string;
   verificationNote: string;
   theoryMarks: number;
@@ -29,8 +30,9 @@ const TOS_BLUEPRINTS: SubjectTosBlueprint[] = [
   {
     classLevel: '10',
     subject: 'biology',
-    boardAuthority: 'BISE Hyderabad / BSEK Karachi (STBB Aligned)',
-    verificationNote: 'Standard 60 theory + 15 practical mark split following Matric Science group pattern.',
+    isEstimated: true,
+    boardAuthority: 'BISE Hyderabad / BSEK Karachi (Estimated Practice Pattern — Not Official)',
+    verificationNote: 'Estimated weightage, not official. Illustrative 60 theory + 15 practical mark split for practice planning; verify against the latest board notification.',
     theoryMarks: 60,
     practicalMarks: 15,
     totalMarks: 75,
@@ -48,8 +50,9 @@ const TOS_BLUEPRINTS: SubjectTosBlueprint[] = [
   {
     classLevel: '9',
     subject: 'physics',
-    boardAuthority: 'BISE Hyderabad / BSEK Karachi (STBB Aligned)',
-    verificationNote: 'Standard 60 theory + 15 practical mark split with numerical emphasis.',
+    isEstimated: true,
+    boardAuthority: 'BISE Hyderabad / BSEK Karachi (Estimated Practice Pattern — Not Official)',
+    verificationNote: 'Estimated weightage, not official. Illustrative 60 theory + 15 practical mark split for practice planning; verify against the latest board notification.',
     theoryMarks: 60,
     practicalMarks: 15,
     totalMarks: 75,
@@ -67,8 +70,9 @@ const TOS_BLUEPRINTS: SubjectTosBlueprint[] = [
   {
     classLevel: '10',
     subject: 'mathematics',
-    boardAuthority: 'BISE Hyderabad / BSEK Karachi (STBB Aligned)',
-    verificationNote: '75 theory marks with proof, algebraic manipulation, and objective coverage.',
+    isEstimated: true,
+    boardAuthority: 'BISE Hyderabad / BSEK Karachi (Estimated Practice Pattern — Not Official)',
+    verificationNote: 'Estimated weightage, not official. Illustrative 75 theory mark split for practice planning; verify against the latest board notification.',
     theoryMarks: 75,
     practicalMarks: 0,
     totalMarks: 75,

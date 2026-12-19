@@ -583,7 +583,7 @@ export const AiAssistantPage: React.FC = () => {
       const tos = getSubjectTos(classLevel === '9' ? '9' : '10', subject as SubjectId);
       if (tos) {
         parts.push(
-          `Sindh Board ToS (${tos.boardAuthority}): Theory ${tos.theoryMarks} Marks + Practical ${tos.practicalMarks} Marks · ${tos.sectionA.detail}; ${tos.sectionB.detail}; ${tos.sectionC.detail}`
+          `Estimated Practice ToS (not official — ${tos.boardAuthority}): Theory ${tos.theoryMarks} Marks + Practical ${tos.practicalMarks} Marks · ${tos.sectionA.detail}; ${tos.sectionB.detail}; ${tos.sectionC.detail}`
         );
       }
     }

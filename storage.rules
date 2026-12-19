@@ -5,13 +5,9 @@ service firebase.storage {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
-    // Matches the verified administrator email allow-list configured for Firestore.
-    // Review and extend with custom claims before sharing broadly.
+    // Admin writes require a verified account with the admin custom claim.
     function isAdmin() {
-      return isSignedIn() && (
-        request.auth.token.admin == true ||
-        request.auth.token.email == 'sadaesaqlainmemon@gmail.com'
-      );
+      return isSignedIn() && request.auth.token.admin == true;
     }
 
     function isValidPdfUpload() {

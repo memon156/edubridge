@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { LocalDiskStorageNote } from '../../components/LocalDiskStorageNote';
 import { PdfInlineViewer } from '../../components/PdfInlineViewer';
 import { SaveOfflineButton } from '../../components/SaveOfflineButton';
 import { SyllabusBadge } from '../../components/SyllabusBadge';
@@ -776,6 +777,7 @@ export const PapersPage: React.FC<{ savedOnly?: boolean }> = ({ savedOnly = fals
                         fileName={paper.fileName}
                         route="/app/papers"
                       />
+                      <LocalDiskStorageNote url={paper.url} />
                       {isAdmin && !isDirectPdf && (
                         <button
                           type="button"

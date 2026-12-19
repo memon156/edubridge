@@ -18,6 +18,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { LocalDiskStorageNote } from '../../components/LocalDiskStorageNote';
 import { PdfInlineViewer } from '../../components/PdfInlineViewer';
 import { SaveOfflineButton } from '../../components/SaveOfflineButton';
 import { SyllabusBadge } from '../../components/SyllabusBadge';
@@ -1043,6 +1044,7 @@ export const NotesLibraryPage: React.FC = () => {
                 fileName={selectedUploadedPdf.fileName}
                 route={`/app/notes?note=${encodeURIComponent(selectedUploadedPdf.id)}`}
               />
+              <LocalDiskStorageNote url={selectedUploadedPdf.pdfUrl} />
               <button
                 type="button"
                 onClick={() => toggleBookmarkNote(selectedUploadedPdf.id)}

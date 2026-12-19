@@ -131,14 +131,19 @@ export const PaperIntelligencePage: React.FC = () => {
         </div>
       </div>
 
-      {/* Verified Sindh Board Table of Specifications (ToS) Section */}
+      {/* Estimated Table of Specifications (ToS) Section */}
       {tosBlueprint && (
-        <div className="rounded-2xl border border-emerald-500/30 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
+        <div className="rounded-2xl border border-amber-500/35 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+              <p className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
                 <BookCheck className="h-3.5 w-3.5" />
-                <span>Sindh Board Table of Specifications (ToS)</span>
+                <span>Table of Specifications (ToS)</span>
+                {tosBlueprint.isEstimated && (
+                  <span className="rounded border border-amber-500/45 bg-amber-500/15 px-2 py-0.5 text-[10px] normal-case tracking-normal">
+                    {t('estimatedWeightageNotice')}
+                  </span>
+                )}
               </p>
               <h3 className="font-display text-base font-bold text-slate-900 dark:text-white mt-0.5">
                 Class {tosBlueprint.classLevel} {t(tosBlueprint.subject)} — {tosBlueprint.boardAuthority}

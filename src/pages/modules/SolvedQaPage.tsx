@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Bookmark, Check, Copy, Printer, Search, Sparkles } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
+import { QuestionVerificationBadge } from '../../components/QuestionVerificationBadge';
 import { useEdu } from '../../context/EduContext';
 import type { ClassLevel, SubjectId } from '../../types/edu';
 
@@ -62,6 +63,7 @@ export const SolvedQaPage: React.FC = () => {
       keyPoints: m.options,
       boardStyleTip: `Topic: ${m.topic}`,
       isBoardImportant: m.isBoardImportant,
+      sourceReference: m.sourceReference,
     }));
 
     const all = [...allSolvedQa, ...solvedMcqs];
@@ -247,6 +249,9 @@ export const SolvedQaPage: React.FC = () => {
                         <span className="ms-2 font-bold text-amber-600 dark:text-amber-400">· Board Important</span>
                       )}
                     </p>
+                    <div className="mt-1.5">
+                      <QuestionVerificationBadge sourceReference={item.sourceReference} />
+                    </div>
                     <h3 className="mt-1 font-display text-base font-bold text-slate-900 dark:text-white">
                       {item.question}
                     </h3>

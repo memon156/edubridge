@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { LocalDiskStorageNote } from '../../components/LocalDiskStorageNote';
 import { PdfInlineViewer } from '../../components/PdfInlineViewer';
 import { SaveOfflineButton } from '../../components/SaveOfflineButton';
 import { SyllabusBadge } from '../../components/SyllabusBadge';
@@ -300,7 +301,7 @@ export const TextbooksPage: React.FC = () => {
           <div>
             <h2 className="font-display text-lg font-bold text-slate-900 dark:text-[#F8FAFC]">{t('textbooks')}</h2>
             <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">
-              Official Sindh Textbook Board (STBB) Jamshoro catalog for Class 9 (Science + Islamiat) and Class 10 (Science + Pakistan Studies). Full PDFs are marked explicitly where uploaded.
+              Sindh Textbook Board (STBB) Jamshoro catalog entries for Class 9 and Class 10. Uploaded PDFs and syllabus verification dates are marked explicitly on each book.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-[#A8B7CA]">
@@ -519,6 +520,7 @@ export const TextbooksPage: React.FC = () => {
                         </strong>{' '}
                         {lowBandwidth ? 'Low-bandwidth 512 KB range streaming active.' : 'Read inline, cache offline, or download.'}
                       </span>
+                      <LocalDiskStorageNote url={activeBook.pdfUrl} />
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <button
@@ -599,9 +601,9 @@ export const TextbooksPage: React.FC = () => {
                     <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                     <span>
                       <strong>
-                        {activeBook.availability === 'chapter-guide' ? 'STBB Syllabus Guide Active:' : t('notYetUploaded')}
+                        {activeBook.availability === 'chapter-guide' ? 'Chapter Outline Guide (Verify Current Edition):' : t('notYetUploaded')}
                       </strong>{' '}
-                      Full unit list and key definitions are ready below. Open the official STBB Jamshoro portal to read the published edition.
+                      Unit list and study definitions are ready below. Check the linked STBB Jamshoro portal to confirm the current published edition.
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">

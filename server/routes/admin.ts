@@ -329,7 +329,7 @@ adminRouter.post('/api/admin/textbooks', requireAdmin, (req, res) => {
     subject: validateBoundedString(subject, { min: 1, max: 40 }) || 'biology',
     classLevel: classLevel === '10' ? '10' : '9',
     board: 'Sindh Textbook Board',
-    edition: validateBoundedString(edition, { min: 1, max: 100 }) || 'STBB Official Syllabus',
+    edition: validateBoundedString(edition, { min: 1, max: 100 }) || 'Uploaded Study Edition',
     language: language === 'Urdu' || language === 'Sindhi' ? language : 'English',
     description: typeof description === 'string' ? description.trim().slice(0, 800) : '',
     ...(finalPdfUrl ? { pdfUrl: finalPdfUrl } : {}),

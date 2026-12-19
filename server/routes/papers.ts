@@ -162,5 +162,24 @@ papersRouter.post('/api/papers/upload', requireAdmin, rateLimitUpload, async (re
 });
 
 papersRouter.get('/api/papers/file/:filename', (req, res) => {
-  streamPdfWithRanges(UPLOAD_DIR, req.params.filename, res, req, 'PDF file not found.');
+  const rawName = String(req.params.filename || '');
+  const store = readStore();
+  const match = store.customPapers.find(
+    (p) =>
+      p.fileName === rawName ||
+      (typeof p.url === 'string' &&
+        (p.url.startsWith('https://firebasestorage.googleapis.com/') ||
+          p.url.startsWith('https://storage.googleapis.com/')) &&
+        p.fileName === rawName)
+  );
+  if (
+    match &&
+    typeof match.url === 'string' &&
+    (match.url.startsWith('https://firebasestorage.googleapis.com/') ||
+      match.url.startsWith('https://storage.googleapis.com/'))
+  ) {
+    res.redirect(302, match.url);
+    return;
+  }
+  streamPdfWithRanges(UPLOAD_DIR, rawName, res, req, 'PDF file not found.');
 });

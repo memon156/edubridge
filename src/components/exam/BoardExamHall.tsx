@@ -18,6 +18,7 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react';
+import { QuestionVerificationBadge } from '../QuestionVerificationBadge';
 import { RichMessageRenderer } from '../RichMessageRenderer';
 import { ScientificSvgRenderer } from '../ScientificSvgRenderer';
 import { useEdu } from '../../context/EduContext';
@@ -1147,6 +1148,7 @@ export const BoardExamHall: React.FC<BoardExamHallProps> = ({ onActiveChange, on
                   <span className="truncate">{q.chapterTitle}</span>
                 </>
               )}
+              <QuestionVerificationBadge sourceReference={q.sourceReference} />
             </div>
             <p dir="auto" className="text-sm font-semibold text-slate-900 dark:text-white leading-snug">
               {q.question}
@@ -1521,9 +1523,9 @@ export const BoardExamHall: React.FC<BoardExamHallProps> = ({ onActiveChange, on
               <strong className="tabular-nums">{simPreviewAssembly.longs.length}</strong> Long Choices
             </span>
             <span>
-              {simExamMode === 'past-paper' && simPreviewAssembly.provenanceSummary.verifiedPastPaperCount === 0
-                ? 'Past-Paper Archive tags: 0 for this filter — supplementing with STBB-aligned & BISE-pattern items'
-                : `${simPreviewAssembly.provenanceSummary.stbbAlignedCount} STBB/BISE items · ${simPreviewAssembly.provenanceSummary.verifiedPastPaperCount} verified past-paper ref(s)`}
+              {simPreviewAssembly.provenanceSummary.verifiedPastPaperCount > 0
+                ? `${simPreviewAssembly.provenanceSummary.verifiedPastPaperCount} cited past-paper ref(s) · ${simPreviewAssembly.provenanceSummary.practiceGeneratedCount} practice (not board-verified)`
+                : `${simPreviewAssembly.mcqs.length + simPreviewAssembly.shorts.length + simPreviewAssembly.longs.length} practice / pattern items (0 cited past-paper refs for this filter)`}
             </span>
           </div>
 
@@ -2036,6 +2038,9 @@ export const BoardExamHall: React.FC<BoardExamHallProps> = ({ onActiveChange, on
                         {sec.sectionKey}{idx + 1} · {q.chapterTitle}
                         {q.sourceTier ? ` · ${SOURCE_TIER_LABELS[q.sourceTier]?.short}` : ''}
                       </p>
+                      <div className="pt-0.5">
+                        <QuestionVerificationBadge sourceReference={q.sourceReference} />
+                      </div>
                       <p dir="auto" className="text-sm font-semibold text-slate-900 dark:text-white leading-snug">
                         {q.question}
                       </p>

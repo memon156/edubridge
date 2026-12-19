@@ -111,9 +111,14 @@ export const SubjectsPage: React.FC = () => {
         <div className="rounded-2xl border border-sky-500/30 bg-sky-500/5 p-5 dark:bg-[#0D1B2D] space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-[#28C7F7] flex items-center gap-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-[#28C7F7] flex flex-wrap items-center gap-1.5">
                 <FileSpreadsheet className="h-3.5 w-3.5" />
-                <span>Sindh Board Table of Specifications (ToS) — Class {activeTos.classLevel} {t(activeTos.subject)}</span>
+                <span>Table of Specifications (ToS) — Class {activeTos.classLevel} {t(activeTos.subject)}</span>
+                {activeTos.isEstimated && (
+                  <span className="rounded border border-amber-500/45 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-amber-800 dark:text-amber-300">
+                    {t('estimatedWeightageNotice')}
+                  </span>
+                )}
               </p>
               <p className="text-xs text-slate-600 dark:text-[#A8B7CA] mt-0.5">
                 {activeTos.boardAuthority} · Total: {activeTos.totalMarks} Marks ({activeTos.theoryMarks} Theory{activeTos.practicalMarks > 0 ? ` + ${activeTos.practicalMarks} Practical` : ''}) · {activeTos.examDuration}
@@ -193,6 +198,9 @@ export const SubjectsPage: React.FC = () => {
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
                         <span className="rounded bg-sky-500/15 px-2 py-0.5 font-mono font-bold text-sky-700 dark:text-[#28C7F7]">
                           ~{chTos.approxMarks} Marks ({chTos.weightagePct}%)
+                        </span>
+                        <span className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-medium text-amber-800 dark:text-amber-300">
+                          {t('estimatedWeightageNotice')}
                         </span>
                         <span className="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-600 dark:bg-[#0D1B2D] dark:text-[#A8B7CA]">
                           SLO: {chTos.sloFocus.join(' + ')}

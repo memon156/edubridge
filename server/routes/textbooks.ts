@@ -31,12 +31,45 @@ import {
 
 export const textbooksRouter = Router();
 
+function isCloudStorageUrl(url?: string): boolean {
+  if (!url) return false;
+  return (
+    url.startsWith('https://firebasestorage.googleapis.com/') ||
+    url.startsWith('https://storage.googleapis.com/')
+  );
+}
+
 textbooksRouter.get('/api/textbooks/file/:filename', (req, res) => {
-  streamPdfWithRanges(TEXTBOOK_DIR, req.params.filename, res, req, 'Textbook PDF not found.');
+  const rawName = String(req.params.filename || '');
+  const store = readStore();
+  const match = store.textbooks.find(
+    (tb) =>
+      tb.fileName === rawName ||
+      tb.storedFileName === rawName ||
+      (typeof tb.pdfUrl === 'string' && tb.pdfUrl.includes(encodeURIComponent(rawName)))
+  );
+  const matchUrl = match && typeof match.pdfUrl === 'string' ? match.pdfUrl : undefined;
+  if (matchUrl && isCloudStorageUrl(matchUrl)) {
+    res.redirect(302, matchUrl);
+    return;
+  }
+  streamPdfWithRanges(TEXTBOOK_DIR, rawName, res, req, 'Textbook PDF not found.');
 });
 
 textbooksRouter.get('/api/notes/file/:filename', (req, res) => {
-  streamPdfWithRanges(NOTES_DIR, req.params.filename, res, req, 'Study notes PDF not found.');
+  const rawName = String(req.params.filename || '');
+  const store = readStore();
+  const match = store.uploadedNotes?.find(
+    (n: { fileName?: string; storedFileName?: string; pdfUrl?: string }) =>
+      n.fileName === rawName ||
+      n.storedFileName === rawName ||
+      (typeof n.pdfUrl === 'string' && n.pdfUrl.includes(encodeURIComponent(rawName)))
+  );
+  if (match && isCloudStorageUrl(match.pdfUrl)) {
+    res.redirect(302, match.pdfUrl);
+    return;
+  }
+  streamPdfWithRanges(NOTES_DIR, rawName, res, req, 'Study notes PDF not found.');
 });
 
 async function handleChunkUploadInit(req: AuthRequest, res: Response) {

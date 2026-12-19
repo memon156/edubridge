@@ -29,6 +29,8 @@ import { AdminPdfUploadQueuePanel } from '../../components/AdminPdfUploadQueuePa
 import { AdminSyllabusFreshnessPanel } from '../../components/AdminSyllabusFreshnessPanel';
 import { AdminExamBuilderPanel } from '../../components/admin/AdminExamBuilderPanel';
 import { AdminQuestionBankPanel } from '../../components/admin/AdminQuestionBankPanel';
+import { AdminBulkImportPanel } from '../../components/admin/AdminBulkImportPanel';
+import { AdminStorageHealthPanel } from '../../components/admin/AdminStorageHealthPanel';
 import { useEdu, type DiagramNoteItem, type GamificationConfigState } from '../../context/EduContext';
 import { useUploads } from '../../context/UploadContext';
 import {
@@ -97,6 +99,8 @@ interface AdminOverview {
 type AdminTab =
   | 'overview'
   | 'pdf-uploads'
+  | 'storage-health'
+  | 'bulk-import'
   | 'syllabus'
   | 'curriculum'
   | 'notes-qa'
@@ -148,6 +152,8 @@ export const AdminConsolePage: React.FC = () => {
   const initialTabParam = searchParams.get('tab');
   const [activeTab, setActiveTab] = useState<AdminTab>(
     initialTabParam === 'pdf-uploads' ||
+      initialTabParam === 'storage-health' ||
+      initialTabParam === 'bulk-import' ||
       initialTabParam === 'syllabus' ||
       initialTabParam === 'curriculum' ||
       initialTabParam === 'notes-qa' ||
@@ -165,6 +171,8 @@ export const AdminConsolePage: React.FC = () => {
     if (
       tabParam === 'overview' ||
       tabParam === 'pdf-uploads' ||
+      tabParam === 'storage-health' ||
+      tabParam === 'bulk-import' ||
       tabParam === 'syllabus' ||
       tabParam === 'curriculum' ||
       tabParam === 'notes-qa' ||
@@ -231,7 +239,7 @@ export const AdminConsolePage: React.FC = () => {
   const [tbClass, setTbClass] = useState<ClassLevel>('9');
   const [tbSubj, setTbSubj] = useState<SubjectId>('biology');
   const [tbLang, setTbLang] = useState<MediumLanguage>('English');
-  const [tbEdition, setTbEdition] = useState('STBB Official Syllabus');
+  const [tbEdition, setTbEdition] = useState('Practice Syllabus Edition');
   const [tbDesc, setTbDesc] = useState('');
   const [tbOfficialUrl, setTbOfficialUrl] = useState('');
   const [tbChaptersRaw, setTbChaptersRaw] = useState('');
@@ -1260,7 +1268,7 @@ export const AdminConsolePage: React.FC = () => {
           ) : (
             <div className="space-y-2.5">
               <p className="text-xs text-slate-600 dark:text-[#A8B7CA] leading-relaxed">
-                Signed in as <strong>{authSession.email}</strong> (Student sync). Use the Administrator Passcode above for instant access, or add your UID to Firestore <code className="font-mono">admins/{'{uid}'}</code> for passwordless Google admin sign-in:
+                Signed in as <strong>{authSession.email}</strong> (Student sync). Use the Administrator Passcode above for instant access, or grant the <code className="font-mono">admin: true</code> custom claim via <code className="font-mono">scripts/set-admin-claim.ts</code> for passwordless Google admin sign-in:
               </p>
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-[11px] text-slate-800 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#28C7F7] select-all break-all">
                 {authSession.userId}
@@ -1353,6 +1361,8 @@ export const AdminConsolePage: React.FC = () => {
           {[
             { id: 'overview', label: 'Coverage & Papers', icon: Shield },
             { id: 'pdf-uploads', label: 'PDF Uploads & Queue', icon: Upload },
+            { id: 'storage-health', label: 'Storage Health', icon: Activity },
+            { id: 'bulk-import', label: 'Bulk Import & Coverage', icon: Plus },
             { id: 'syllabus', label: 'Syllabus Freshness', icon: ShieldCheck },
             { id: 'curriculum', label: 'Subjects, Chapters & Textbooks', icon: Layers },
             { id: 'notes-qa', label: '12-Part Notes & Q&A', icon: FileText },
@@ -1403,6 +1413,14 @@ export const AdminConsolePage: React.FC = () => {
 
       {activeTab === 'pdf-uploads' && (
         <AdminPdfUploadQueuePanel onFlash={flash} onError={setError} />
+      )}
+
+      {activeTab === 'storage-health' && (
+        <AdminStorageHealthPanel />
+      )}
+
+      {activeTab === 'bulk-import' && (
+        <AdminBulkImportPanel onFlash={flash} onError={setError} />
       )}
 
       {activeTab === 'syllabus' && (

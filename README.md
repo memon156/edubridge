@@ -6,7 +6,7 @@ Offline-capable Sindh Board Class 9 & 10 exam simulator, textbook library, formu
 
 ## Why EduBridge
 
-Sindh Board Matric students (BISE Hyderabad and BSEK Karachi) often struggle with fragmented PDFs, inconsistent past paper solutions, and unreliable classroom internet. EduBridge brings STBB-aligned textbooks, interactive Section A/B/C board exams, bilingual (English/Urdu) study notes, live formula calculators, and an AI tutor into one fast, offline-friendly workspace built specifically for Class 9 and Class 10 preparation.
+Sindh Board Matric students (BISE Hyderabad and BSEK Karachi) often struggle with fragmented PDFs, inconsistent past paper solutions, and unreliable classroom internet. EduBridge brings a Sindh Board textbook catalog, interactive Section A/B/C practice exams (with estimated weightages marked as non-official), bilingual (English/Urdu) study notes, live formula calculators, and an AI tutor into one fast, offline-friendly workspace built specifically for Class 9 and Class 10 preparation.
 
 ## Screenshots
 
@@ -104,6 +104,38 @@ npm start
 - **Dual auth model:** Local signed tokens and Firebase ID tokens coexist; keep both covered by tests as routes evolve. See [Auth ADR](docs/ADR-auth.md).
 - **Scanned PDF extraction:** Image-only PDFs without selectable text currently return a 422 notice instead of running OCR.
 - **Roadmap:** Move server store/uploads to Firestore + Cloud Storage, add OCR support for scanned past papers, expand chapter coverage across all 10 Sindh Board subjects, and capture automated Playwright screenshots in CI.
+
+---
+
+### Admin Custom Claims (`firestore.rules` & `storage.rules`)
+
+Both `firestore.rules` and `storage.rules` require the verified Firebase Auth custom claim `request.auth.token.admin == true` for administrator writes (no admin emails are hard-coded in rules).
+
+> **Important:** Setting custom claims with the Firebase Admin SDK requires a **user-owned** Firebase / Google Cloud project and IAM permission (`roles/firebaseauth.admin`). It cannot run against a Google-hosted Starter Tier project. Assign the claim to your admin account **before** deploying the updated rules so you keep admin access.
+
+```bash
+# Authenticate with Application Default Credentials (never commit service-account JSON keys)
+gcloud auth application-default login
+
+# Grant admin: true to an existing verified Firebase Auth user
+npx tsx scripts/set-admin-claim.ts admin@example.com
+```
+
+After running the script, sign out and sign back in so your browser refreshes its ID token.
+
+### Bulk Content Import Format (Admin Console)
+
+Open **Admin Console → Bulk Import & Coverage** to download blank JSON or CSV templates (no syllabus content is invented or pre-filled) and validate rows before saving to Firestore:
+
+- **Supported types & collections**: `chapters` (`customChapters`), `mcqs` (`adminMcqs`), `questions` (`shortLongQuestions`), `languagePrompts` (`languagePrompts`).
+- **Required fields on every row**:
+  - `classLevel`: `"9"` or `"10"`
+  - `subject`: lowercase subject ID (e.g., `biology`, `physics`, `english`)
+  - `chapterId`: chapter identifier
+  - `language`: `"English"`, `"Urdu"`, or `"Sindhi"`
+  - `sourceReference`: real textbook page or past-paper year (required key; rows with blank `sourceReference` are **rejected** if `contentStatus` is `"verified"`)
+  - `contentStatus`: `"draft"`, `"under-review"`, `"verified"`, or `"published"`
+- **CSV note**: For `mcqs`, separate the 4 `options` with `|` (e.g., `A|B|C|D`).
 
 ---
 

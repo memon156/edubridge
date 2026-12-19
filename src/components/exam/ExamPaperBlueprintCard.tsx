@@ -1,5 +1,6 @@
 import React from 'react';
-import { BookOpenCheck, CheckCircle2, Clock, FileCheck2, Info } from 'lucide-react';
+import { BookOpenCheck, Clock, Info } from 'lucide-react';
+import { useEdu } from '../../context/EduContext';
 import {
   DIFFICULTY_MODE_META,
   EXAM_MODE_META,
@@ -29,6 +30,7 @@ export const ExamPaperBlueprintCard: React.FC<ExamPaperBlueprintCardProps> = ({
   availableShortsCount,
   availableLongsCount,
 }) => {
+  const { t } = useEdu();
   const modeMeta = DIFFICULTY_MODE_META[difficultyMode];
   const examMeta = EXAM_MODE_META[examMode] || EXAM_MODE_META['full-board'];
   const sections = [
@@ -66,28 +68,19 @@ export const ExamPaperBlueprintCard: React.FC<ExamPaperBlueprintCardProps> = ({
           </h3>
         </div>
 
-        <div className="flex items-center gap-3 text-xs font-medium text-slate-600 dark:text-[#A8B7CA]">
+        <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-slate-600 dark:text-[#A8B7CA]">
           <span className="inline-flex items-center gap-1.5 tabular-nums">
             <Clock className="h-3.5 w-3.5 text-sky-600 dark:text-[#28C7F7]" />
             <span>
               {examMode === 'full-board' || examMode === 'full-book'
-                ? `${blueprint.fullBoardMinutes} min Official Timing`
+                ? `${blueprint.fullBoardMinutes} min Practice Timing`
                 : `${Math.max(15, Math.round(blueprint.fullBoardMinutes * examMeta.defaultMinutesFactor))} min Target`}
             </span>
           </span>
           <span aria-hidden="true">·</span>
-          <span className="inline-flex items-center gap-1">
-            {blueprint.boardVerificationTag === 'stbb-aligned' ? (
-              <>
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                <span>STBB Aligned</span>
-              </>
-            ) : (
-              <>
-                <FileCheck2 className="h-3.5 w-3.5 text-amber-500" />
-                <span>Regional Pattern</span>
-              </>
-            )}
+          <span className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+            <Info className="h-3 w-3 shrink-0" />
+            <span>{t('estimatedWeightageNotice')}</span>
           </span>
         </div>
       </div>

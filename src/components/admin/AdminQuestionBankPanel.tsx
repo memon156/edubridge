@@ -174,7 +174,7 @@ export const AdminQuestionBankPanel: React.FC<AdminQuestionBankPanelProps> = ({
   const [subject, setSubject] = useState<SubjectId>('biology');
   const [chapterId, setChapterId] = useState<string>('');
   const [difficulty, setDifficulty] = useState<QuestionDifficulty>('medium');
-  const [sourceTier, setSourceTier] = useState<QuestionSourceTier>('stbb-textbook');
+  const [sourceTier, setSourceTier] = useState<QuestionSourceTier>('ai-conceptual-practice');
   const [sourceReference, setSourceReference] = useState('');
   const [marks, setMarks] = useState<number>(1);
   const [topic, setTopic] = useState('Core Syllabus');
@@ -445,7 +445,7 @@ export const AdminQuestionBankPanel: React.FC<AdminQuestionBankPanelProps> = ({
     setSubject(item.subject);
     setChapterId(item.chapterId);
     setDifficulty(item.difficulty || (item.kind === 'long' ? 'hard' : 'medium'));
-    setSourceTier(item.sourceTier || 'stbb-textbook');
+    setSourceTier(item.sourceTier || 'ai-conceptual-practice');
     setSourceReference(item.sourceReference || '');
     setMarks(item.marks || (item.kind === 'long' ? 10 : item.kind === 'short' ? 3 : 1));
     setQuestionText(item.question);

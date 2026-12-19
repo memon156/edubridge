@@ -27,6 +27,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { DailyChallengeCard } from '../../components/DailyChallengeCard';
 import { BoardExamHall } from '../../components/exam/BoardExamHall';
 import { calculateBiseGrade, getMathQuickSymbols } from '../../components/exam/examScoring';
+import { QuestionVerificationBadge } from '../../components/QuestionVerificationBadge';
 import { RichMessageRenderer } from '../../components/RichMessageRenderer';
 import { ScientificSvgRenderer } from '../../components/ScientificSvgRenderer';
 import { useEdu } from '../../context/EduContext';
@@ -1038,11 +1039,14 @@ export const PracticeTestsPage: React.FC = () => {
                   dir={isRtlSubject(currentQuestion.subject) ? 'rtl' : 'ltr'}
                   className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-5"
                 >
-                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-[#A8B7CA]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-[#A8B7CA]">
                     <span>
                       {currentQuestion.chapterTitle} · {currentQuestion.topic}
                     </span>
-                    <span className="capitalize">{currentQuestion.difficulty}</span>
+                    <div className="flex items-center gap-2">
+                      <QuestionVerificationBadge sourceReference={currentQuestion.sourceReference} />
+                      <span className="capitalize">{currentQuestion.difficulty}</span>
+                    </div>
                   </div>
 
                   {currentQuestion.passageText && (
@@ -1206,7 +1210,7 @@ export const PracticeTestsPage: React.FC = () => {
                     : 'Long Question Written Practice (Section C)'}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">
-                  Write your complete Sindh Board answer, request AI rubric evaluation, and compare with official marking points.
+                  Write your complete Sindh Board answer, request an AI rubric estimate, and compare with reference key points.
                 </p>
               </div>
               <span className="font-mono text-xs font-semibold text-sky-600 dark:text-[#28C7F7] tabular-nums">

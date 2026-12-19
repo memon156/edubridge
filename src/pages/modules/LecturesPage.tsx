@@ -10,6 +10,7 @@ import {
   Save,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { QuestionVerificationBadge } from '../../components/QuestionVerificationBadge';
 import { useEdu } from '../../context/EduContext';
 import { CURATED_STUDY_NOTES } from '../../data/studyNotes';
 import type { ClassLevel, SubjectId } from '../../types/edu';
@@ -537,6 +538,9 @@ export const LecturesPage: React.FC = () => {
                         <summary className="cursor-pointer text-xs font-bold text-slate-900 dark:text-white min-h-[28px]">
                           {qa.question}
                         </summary>
+                        <div className="mt-1.5">
+                          <QuestionVerificationBadge sourceReference={qa.sourceReference} />
+                        </div>
                         <p className="mt-2 pt-2 border-t border-slate-100 dark:border-[#1E3554] text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed">
                           {qa.answer}
                         </p>
@@ -569,6 +573,7 @@ export const LecturesPage: React.FC = () => {
                       return (
                         <div key={q.id} className="rounded-xl border border-slate-200 p-3.5 dark:border-[#1E3554] space-y-2.5">
                           <p className="text-xs font-bold text-slate-900 dark:text-white">{q.question}</p>
+                          <QuestionVerificationBadge sourceReference={q.sourceReference} />
                           <div className="grid gap-1.5 sm:grid-cols-2">
                             {q.options.map((opt, idx) => {
                               const isPicked = picked === idx;

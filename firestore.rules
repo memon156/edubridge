@@ -30,7 +30,7 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      return isVerifiedUser() && request.auth.token.admin == true;
     }
 
     function isOwnerOrAdmin(userId) {
@@ -514,7 +514,7 @@ service cloud.firestore {
       return colName in [
         'customSubjects', 'customChapters', 'adminNotes', 'shortLongQuestions',
         'adminMcqs', 'customExams', 'adminDiagrams', 'chapterResources',
-        'diagramNotes', 'dailyChallengeOverrides'
+        'diagramNotes', 'dailyChallengeOverrides', 'languagePrompts'
       ];
     }
 

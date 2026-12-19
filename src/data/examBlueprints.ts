@@ -138,15 +138,15 @@ export const DIFFICULTY_MODE_META: Record<
   medium: { label: 'Standard Board (Medium)', shortDesc: 'Balanced BISE Matric difficulty mix.' },
   hard: { label: 'Analytical (Hard)', shortDesc: 'Multi-step reasoning and numerical derivations.' },
   'board-challenge': { label: 'Board Challenge', shortDesc: 'Top-tier distinction-level conceptual problems.' },
-  'full-board': { label: 'Official Board Mix', shortDesc: '30% easy, 50% medium, 20% analytical challenge.' },
+  'full-board': { label: 'Practice Board Mix', shortDesc: 'Estimated 30% easy, 50% medium, 20% analytical mix (not official).' },
 };
 
 export const SOURCE_TIER_LABELS: Record<QuestionSourceTier, { label: string; short: string }> = {
-  'stbb-textbook': { label: 'STBB Official Textbook', short: 'STBB' },
-  'bise-pattern': { label: 'BISE Board Pattern', short: 'BISE' },
-  'verified-past-paper': { label: 'Verified Past Paper', short: 'Past Paper' },
-  'textbook-exercise': { label: 'Textbook Exercise', short: 'Exercise' },
-  'ai-conceptual-practice': { label: 'Conceptual Practice', short: 'Practice' },
+  'stbb-textbook': { label: 'Textbook Reference (if cited)', short: 'Textbook Ref' },
+  'bise-pattern': { label: 'Board-Style Practice Pattern', short: 'Pattern' },
+  'verified-past-paper': { label: 'Past Paper (if cited)', short: 'Past Paper Ref' },
+  'textbook-exercise': { label: 'Exercise-Style Practice', short: 'Exercise' },
+  'ai-conceptual-practice': { label: 'Practice (not board-verified)', short: 'Practice' },
 };
 
 export function calculateBiseGrade(percentage: number): { grade: string; label: string; passed: boolean } {
@@ -483,9 +483,17 @@ export function buildExamPaperAssembly(params: {
     longAttemptTarget: Math.min(blueprint.sectionC.attemptCount, longs.length),
     durationMinutes: Math.max(15, Math.round(blueprint.fullBoardMinutes * modeMeta.defaultMinutesFactor)),
     provenanceSummary: {
-      verifiedPastPaperCount: combined.filter((x) => x.sourceTier === 'verified-past-paper').length,
-      stbbAlignedCount: combined.filter((x) => x.sourceTier === 'stbb-textbook' || x.sourceTier === 'bise-pattern' || !x.sourceTier).length,
-      practiceGeneratedCount: combined.filter((x) => x.sourceTier === 'ai-conceptual-practice').length,
+      verifiedPastPaperCount: combined.filter(
+        (x) => x.sourceTier === 'verified-past-paper' && Boolean(x.sourceReference?.trim())
+      ).length,
+      stbbAlignedCount: combined.filter(
+        (x) =>
+          (x.sourceTier === 'stbb-textbook' && Boolean(x.sourceReference?.trim())) ||
+          x.sourceTier === 'bise-pattern'
+      ).length,
+      practiceGeneratedCount: combined.filter(
+        (x) => x.sourceTier === 'ai-conceptual-practice' || !x.sourceReference?.trim()
+      ).length,
       usedFallbackChapters,
     },
   };

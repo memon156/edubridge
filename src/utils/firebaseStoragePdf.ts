@@ -36,6 +36,84 @@ export function isFirebaseStorageUrl(rawUrl?: string): boolean {
   }
 }
 
+export type PdfStorageKind = 'firebase-storage' | 'local-disk' | 'external' | 'none';
+
+export function isLocalDiskPdfUrl(rawUrl?: string): boolean {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  return (
+    trimmed.startsWith('/api/textbooks/file/') ||
+    trimmed.startsWith('/api/papers/file/') ||
+    trimmed.startsWith('/api/notes/file/')
+  );
+}
+
+export function classifyPdfStorageLocation(rawUrl?: string): PdfStorageKind {
+  if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.trim()) return 'none';
+  if (isFirebaseStorageUrl(rawUrl)) return 'firebase-storage';
+  if (isLocalDiskPdfUrl(rawUrl)) return 'local-disk';
+  if (/^https?:\/\//i.test(rawUrl.trim())) return 'external';
+  return 'none';
+}
+
+export type PdfHealthStatus = 'ok' | 'missing' | 'forbidden' | 'error' | 'cors-or-network' | 'timeout' | 'none';
+
+export interface PdfHealthResult {
+  status: PdfHealthStatus;
+  httpStatus?: number;
+  message: string;
+  latencyMs: number;
+}
+
+export async function probePdfUrlHealth(
+  rawUrl?: string,
+  timeoutMs = 8000
+): Promise<PdfHealthResult> {
+  if (!rawUrl || !rawUrl.trim()) {
+    return { status: 'none', message: 'No PDF URL attached', latencyMs: 0 };
+  }
+  const url = rawUrl.trim();
+  const started = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { Range: 'bytes=0-0' },
+      signal: controller.signal,
+    });
+    const latencyMs = Date.now() - started;
+    if (res.ok || res.status === 206 || res.status === 304) {
+      return {
+        status: 'ok',
+        httpStatus: res.status,
+        message: res.status === 206 ? 'Reachable (range OK)' : 'Reachable',
+        latencyMs,
+      };
+    }
+    if (res.status === 404 || res.status === 410) {
+      return { status: 'missing', httpStatus: res.status, message: `Not found (HTTP ${res.status})`, latencyMs };
+    }
+    if (res.status === 401 || res.status === 403) {
+      return { status: 'forbidden', httpStatus: res.status, message: `Access denied (HTTP ${res.status})`, latencyMs };
+    }
+    return { status: 'error', httpStatus: res.status, message: `HTTP ${res.status}`, latencyMs };
+  } catch (err: unknown) {
+    const latencyMs = Date.now() - started;
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return { status: 'timeout', message: 'Timed out', latencyMs };
+    }
+    return {
+      status: 'cors-or-network',
+      message: 'Blocked by CORS or unreachable',
+      latencyMs,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function storageFolderForDocType(
   docType: PdfDocumentType
 ): 'textbooks' | 'papers' | 'notes' {
