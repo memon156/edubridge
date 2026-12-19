@@ -2,8 +2,8 @@ node_modules/
 build/
 dist/
 coverage/
-data/
-uploads/
+/data/
+/uploads/
 dist-server/
 tmp/
 *.tmp

@@ -45,7 +45,7 @@ The backend supports **both** authentication mechanisms on protected endpoints (
 | `POST`/`PATCH`/`DELETE` | `/api/admin/questions`, `/api/admin/questions/:kind/:id`, `/api/admin/questions/bulk`, `/api/admin/questions/import-pdf` | `admin` | `requireAdmin` (`import-pdf` also uses `rateLimitAi`) |
 | `POST`/`PATCH`/`DELETE` | `/api/admin/exams`, `/api/admin/exams/:id` | `admin` | `requireAdmin` |
 | `POST`/`PATCH`/`PUT`/`DELETE` | `/api/admin/papers/:id/*`, `/api/admin/subjects*`, `/api/admin/chapters*`, `/api/admin/textbooks*`, `/api/admin/uploaded-notes/:id`, `/api/admin/notes*`, `/api/admin/short-long*`, `/api/admin/mcqs*`, `/api/admin/diagrams*`, `/api/admin/system-errors`, `/api/admin/daily-challenge`, `/api/admin/gamification`, `/api/admin/chapter-resources*`, `/api/admin/diagram-notes*`, `/api/admin/settings` | `admin` | `requireAdmin` |
-| `POST` | `/api/papers/upload`, `/api/textbooks` | `admin` | `requireAdmin` + `rateLimitUpload` |
+| `POST` | `/api/papers/upload`, `/api/textbooks`, `/api/textbooks/upload-file` | `admin` | `requireAdmin` + `rateLimitUpload` |
 | `POST`/`DELETE` | `/api/uploads/{init,chunk,complete,cancel/:uploadId}`, `/api/textbooks/{upload-init,upload-chunk,upload-complete,upload-cancel/:uploadId}` | `admin` | `requireAdmin` (`init`/`chunk` also rate-limited) |
 | `GET`/`POST`/`DELETE` | `/api/pdf-jobs`, `/api/pdf-jobs/:id`, `/api/pdf-jobs/init`, `/api/pdf-jobs/:id/{chunk,finalize,retry}` | `admin` | `requireAdmin` (`init`/`chunk` also rate-limited) |
 

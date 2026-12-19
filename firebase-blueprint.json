@@ -278,7 +278,7 @@
     },
     "PastPaperRecord": {
       "title": "PastPaperRecord",
-      "description": "Published or student-submitted Sindh Board past paper or model paper entry.",
+      "description": "Published or admin-curated Sindh Board past paper or model paper entry.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
