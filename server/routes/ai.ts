@@ -207,13 +207,23 @@ aiRouter.post('/api/ai/tutor', rateLimitAi, async (req, res) => {
     // Non-fatal metric update
   }
 
-  const hydrogenThinkingLevel =
+  const tutorThinkingLevel =
     styleLabel === 'long' ||
     styleLabel === 'numerical' ||
     styleLabel === 'step-by-step' ||
     activeSubMode === 'step-by-step'
       ? 'medium'
       : 'low';
+
+  let clientDisconnected = false;
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      clientDisconnected = true;
+    }
+  });
+
+  const supportsThinkingLevel = (modelName: string) =>
+    modelName === 'gemini-helium' || modelName === 'gemini-4-hydrogen';
 
   const runStreamWithModel = async (modelName: string) => {
     const responseStream = await withExponentialBackoff(
@@ -222,19 +232,19 @@ aiRouter.post('/api/ai/tutor', rateLimitAi, async (req, res) => {
           model: modelName,
           input: interactionInput,
           system_instruction: fullSystemInstruction,
-          ...(modelName === 'gemini-4-hydrogen'
-            ? { generation_config: { thinking_level: hydrogenThinkingLevel } }
+          ...(supportsThinkingLevel(modelName)
+            ? { generation_config: { thinking_level: tutorThinkingLevel } }
             : {}),
           stream: true,
           store: false,
         }),
-      { maxRetries: 1, modelName }
+      { maxRetries: modelName === GEMINI_FALLBACK_MODEL ? 1 : 0, modelName }
     );
 
     let emitted = false;
     let headersPrepared = false;
     const ensureStreamHeaders = () => {
-      if (headersPrepared || res.headersSent) return;
+      if (headersPrepared || res.headersSent || clientDisconnected) return;
       headersPrepared = true;
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
       res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -243,11 +253,15 @@ aiRouter.post('/api/ai/tutor', rateLimitAi, async (req, res) => {
     };
 
     for await (const event of responseStream) {
+      if (clientDisconnected) break;
       if (event.event_type === 'step.delta' && event.delta?.type === 'text' && event.delta.text) {
         ensureStreamHeaders();
         emitted = true;
         res.write(`data: ${JSON.stringify({ text: event.delta.text })}\n\n`);
       }
+    }
+    if (clientDisconnected) {
+      return;
     }
     if (!emitted) {
       if (!res.headersSent) {
@@ -272,12 +286,12 @@ aiRouter.post('/api/ai/tutor', rateLimitAi, async (req, res) => {
           model: modelName,
           input: interactionInput,
           system_instruction: fullSystemInstruction,
-          ...(modelName === 'gemini-4-hydrogen'
-            ? { generation_config: { thinking_level: hydrogenThinkingLevel } }
+          ...(supportsThinkingLevel(modelName)
+            ? { generation_config: { thinking_level: tutorThinkingLevel } }
             : {}),
           store: false,
         }),
-      { maxRetries: 2, modelName }
+      { maxRetries: modelName === GEMINI_FALLBACK_MODEL ? 1 : 0, modelName }
     );
     const outText = extractInteractionText(interaction);
     if (!outText) {

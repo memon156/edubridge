@@ -250,7 +250,7 @@ export const StudyPlannerPage: React.FC = () => {
           targetExamDate: profile.targetExamDate,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && Array.isArray(data.tasks) && data.tasks.length > 0) {
         data.tasks.forEach(
           (item: { title: string; subject?: string; priority?: string; daysFromNow?: number; notes?: string }) => {

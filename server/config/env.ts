@@ -5,15 +5,35 @@ import path from 'path';
 
 dotenv.config();
 
-const portFlagIdx = process.argv.indexOf('--port');
-const cliPort = portFlagIdx !== -1 ? Number(process.argv[portFlagIdx + 1]) : NaN;
-const envPort =
-  process.env.NGINX_PORT && process.env.PORT === process.env.NGINX_PORT
-    ? Number(process.env.DEFAULT_APP_PORT || 3000)
-    : Number(process.env.PORT || 3000);
+function parseCliPort(): number {
+  const eqArg = process.argv.find((arg) => arg.startsWith('--port='));
+  if (eqArg) {
+    const parsed = Number(eqArg.slice('--port='.length));
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  const portFlagIdx = process.argv.indexOf('--port');
+  if (portFlagIdx !== -1) {
+    const parsed = Number(process.argv[portFlagIdx + 1]);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return NaN;
+}
+
+export const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
+const cliPort = parseCliPort();
+const envPort = (() => {
+  if (!IS_PRODUCTION && process.env.DEFAULT_APP_PORT) {
+    const defaultPort = Number(process.env.DEFAULT_APP_PORT);
+    if (Number.isFinite(defaultPort) && defaultPort > 0) return defaultPort;
+  }
+  if (process.env.NGINX_PORT && process.env.PORT === process.env.NGINX_PORT) {
+    return Number(process.env.DEFAULT_APP_PORT || 3000);
+  }
+  return Number(process.env.PORT || 3000);
+})();
 
 export const PORT = Number.isFinite(cliPort) && cliPort > 0 ? cliPort : envPort;
-export const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 export const DATA_DIR = path.resolve(process.cwd(), 'data');
 export const STORE_PATH = path.join(DATA_DIR, 'store.json');
@@ -33,10 +53,10 @@ export const PDF_RETRY_DELAYS_MS = [5_000, 15_000, 45_000] as const;
 
 export const SESSION_COOKIE_NAME = 'eb_session';
 
-export const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-4-hydrogen').trim() || 'gemini-4-hydrogen';
+export const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-helium').trim() || 'gemini-helium';
 export const GEMINI_FALLBACK_MODEL =
   (process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite').trim() || 'gemini-3.5-flash-lite';
-export const GEMINI_TIMEOUT_MS = 25_000;
+export const GEMINI_TIMEOUT_MS = 20_000;
 
 export function parseAllowedOrigins(raw: string | undefined): string[] {
   if (!raw || !raw.trim()) return [];

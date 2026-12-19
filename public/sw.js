@@ -37,16 +37,31 @@ function normalizePdfCacheKey(url) {
 async function buildRangeResponse(cachedResponse, rangeHeader) {
   const blob = await cachedResponse.blob();
   const total = blob.size;
-  const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
-  if (!match) {
+  const firstSpec = rangeHeader.trim().replace(/^bytes=/i, '').split(',')[0].trim();
+  const match = /^(\d*)-(\d*)$/.exec(firstSpec);
+  if (!match || (!match[1] && !match[2])) {
     return new Response(blob, {
       status: 200,
       headers: cachedResponse.headers,
     });
   }
-  const start = match[1] ? Math.max(0, parseInt(match[1], 10)) : 0;
-  const end = match[2] ? Math.min(total - 1, parseInt(match[2], 10)) : total - 1;
-  if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= total) {
+  let start = 0;
+  let end = total - 1;
+  if (!match[1] && match[2]) {
+    const suffix = parseInt(match[2], 10);
+    if (!Number.isFinite(suffix) || suffix <= 0 || total <= 0) {
+      return new Response(null, {
+        status: 416,
+        headers: { 'Content-Range': `bytes */${total}` },
+      });
+    }
+    start = Math.max(0, total - suffix);
+    end = total - 1;
+  } else {
+    start = parseInt(match[1], 10);
+    end = match[2] ? Math.min(total - 1, parseInt(match[2], 10)) : total - 1;
+  }
+  if (Number.isNaN(start) || Number.isNaN(end) || start < 0 || start > end || start >= total) {
     return new Response(null, {
       status: 416,
       headers: { 'Content-Range': `bytes */${total}` },
@@ -59,6 +74,8 @@ async function buildRangeResponse(cachedResponse, rangeHeader) {
     headers: {
       'Content-Type': 'application/pdf',
       'Accept-Ranges': 'bytes',
+      'Vary': 'Range',
+      'Cache-Control': 'no-transform',
       'Content-Range': `bytes ${start}-${end}/${total}`,
       'Content-Length': String(sliceBuf.byteLength),
     },

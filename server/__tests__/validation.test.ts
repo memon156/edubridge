@@ -10,6 +10,7 @@ import {
   verifyPassword,
   verifyToken,
 } from '../middleware/auth';
+import { isLongRateLimitRetry } from '../services/gemini';
 import { AccountAttemptTracker } from '../services/loginLockout';
 import {
   clampInt,
@@ -196,5 +197,18 @@ describe('AccountAttemptTracker backoff and 15-minute lockout', () => {
     tracker.recordFailure('login:reset@pk.edu', t0);
     tracker.recordSuccess('login:reset@pk.edu');
     expect(tracker.check('login:reset@pk.edu', t0 + 100).allowed).toBe(true);
+  });
+});
+
+describe('Gemini long rate-limit retry guard', () => {
+  it('flags Free Tier 429 errors with long retry delays for immediate fallback', () => {
+    expect(
+      isLongRateLimitRetry(
+        new Error('429 Rate limit exceeded for model gemini-4-hydrogen (limit: 5 requests per minute on Free Tier). Please retry in 36s.')
+      )
+    ).toBe(true);
+    expect(isLongRateLimitRetry(new Error('429 RESOURCE_EXHAUSTED Please retry in 12s'))).toBe(true);
+    expect(isLongRateLimitRetry(new Error('429 Too Many Requests. Please retry in 1s'))).toBe(false);
+    expect(isLongRateLimitRetry(new Error('503 UNAVAILABLE'))).toBe(false);
   });
 });

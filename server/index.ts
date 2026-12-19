@@ -154,7 +154,7 @@ export async function createApp() {
 async function startServer() {
   const app = await createApp();
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     logger.info('server_started', {
       port: PORT,
       environment: IS_PRODUCTION ? 'production' : 'development',
@@ -180,6 +180,15 @@ async function startServer() {
         }
       }
     }, 10_000).unref();
+  });
+
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    logger.error('server_listen_error', {
+      port: PORT,
+      code: err.code,
+      message: err.message,
+    });
+    process.exit(1);
   });
 }
 

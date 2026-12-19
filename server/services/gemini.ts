@@ -23,6 +23,15 @@ export function isDailyQuotaError(err: unknown): boolean {
   return /requests per day|PerDay|per_day|limit:\s*20|limit:\s*0|billing/i.test(msg);
 }
 
+export function isLongRateLimitRetry(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  if (!/429|RESOURCE_EXHAUSTED|Rate limit|Too Many Requests/i.test(msg)) return false;
+  if (/per minute on Free Tier/i.test(msg)) return true;
+  const retryMatch = msg.match(/retry in\s+([\d.]+)s/i);
+  if (retryMatch && Number(retryMatch[1]) >= 5) return true;
+  return false;
+}
+
 export function isTransientGeminiError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err || '');
   return (
@@ -113,7 +122,10 @@ export async function withExponentialBackoff<T>(
     } catch (err) {
       lastError = err;
       const shouldRetry =
-        attempt < maxRetries && isTransientGeminiError(err) && !isDailyQuotaError(err);
+        attempt < maxRetries &&
+        isTransientGeminiError(err) &&
+        !isDailyQuotaError(err) &&
+        !isLongRateLimitRetry(err);
       if (!shouldRetry) {
         throw err;
       }
@@ -179,15 +191,17 @@ export async function generateWithFallback(
     input: params.input as string,
     ...(params.system_instruction ? { system_instruction: params.system_instruction } : {}),
     ...(params.response_format ? { response_format: params.response_format } : {}),
-    ...(modelName === 'gemini-4-hydrogen'
+    ...(modelName === 'gemini-helium' || modelName === 'gemini-4-hydrogen'
       ? { generation_config: { thinking_level: params.thinkingLevel || ('low' as const) } }
       : {}),
   });
 
+  const primaryRetries = primaryModel !== GEMINI_FALLBACK_MODEL ? 0 : 1;
+
   try {
     return await withExponentialBackoff(
       () => ai.interactions.create(buildRequest(primaryModel)),
-      { maxRetries: 2, modelName: primaryModel }
+      { maxRetries: primaryRetries, modelName: primaryModel }
     );
   } catch (primaryErr: unknown) {
     if (primaryModel !== GEMINI_FALLBACK_MODEL && isFallbackWorthyError(primaryErr)) {

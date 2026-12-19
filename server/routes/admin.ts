@@ -141,7 +141,11 @@ adminRouter.post('/api/admin/subjects', requireAdmin, (req, res) => {
         ? code.trim().toUpperCase().slice(0, 6)
         : cleanId.slice(0, 3).toUpperCase(),
     accent: typeof accent === 'string' ? accent.slice(0, 24) : '#28C7F7',
-    classLevels: Array.isArray(classLevels) && classLevels.length > 0 ? classLevels : ['9', '10'],
+    classLevels: (() => {
+      if (!Array.isArray(classLevels)) return ['9', '10'];
+      const valid = Array.from(new Set(classLevels.filter((v) => v === '9' || v === '10')));
+      return valid.length > 0 ? valid : ['9', '10'];
+    })(),
     category: category === 'science' || category === 'compulsory' ? category : 'math-lang',
     ...(typeof electiveGroup === 'string' && electiveGroup.trim()
       ? { electiveGroup: electiveGroup.trim().slice(0, 40) }
@@ -271,6 +275,11 @@ adminRouter.post('/api/admin/textbooks', requireAdmin, (req, res) => {
   } else if (typeof pdfBase64 === 'string' && pdfBase64.length > 0) {
     if (fileName !== undefined && !isValidPdfExtension(fileName)) {
       res.status(400).json({ error: 'Only .pdf files are supported.' });
+      return;
+    }
+    const prefixMatch = pdfBase64.match(/^data:([^;]+);base64,/i);
+    if (prefixMatch && !['application/pdf', 'application/x-pdf'].includes(prefixMatch[1].toLowerCase())) {
+      res.status(400).json({ error: 'Invalid data URI MIME type. Only application/pdf is allowed.' });
       return;
     }
     const cleaned = pdfBase64.replace(/^data:application\/(?:x-)?pdf;base64,/i, '');

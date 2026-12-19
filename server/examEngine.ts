@@ -4,6 +4,7 @@ import path from 'path';
 import type { Express, RequestHandler } from 'express';
 import { GoogleGenAI } from '@google/genai';
 import { CHAPTERS, MCQ_BANK, SOLVED_QA, SUBJECT_META } from '../src/data/curriculum';
+import { generateWithFallback } from './services/gemini';
 import {
   buildExamPaperAssembly,
   calculateBiseGrade,
@@ -220,7 +221,9 @@ export function registerExamEngineRoutes(app: Express, deps: ExamEngineDeps): vo
       const active = Array.from(sessions.values())
         .filter((s) => s.expiresAt > now)
         .slice(-200);
-      fs.writeFileSync(sessionsPath, JSON.stringify(active, null, 2));
+      const tmpPath = `${sessionsPath}.${process.pid}.${crypto.randomUUID()}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(active, null, 2));
+      fs.renameSync(tmpPath, sessionsPath);
     } catch {
       // Non-fatal
     }
@@ -1183,9 +1186,7 @@ export function registerExamEngineRoutes(app: Express, deps: ExamEngineDeps): vo
         : `Extract or formulate a balanced set of up to ${safeCount} items mixing MCQs and Short/Long questions faithful strictly to the PDF excerpt provided.`;
 
     try {
-      const response = await ai.interactions.create({
-        model: 'gemini-3.5-flash-lite',
-        store: false,
+      const response = await generateWithFallback(ai, {
         input: [
           `Source Document: "${sourceLabel}" (Class ${safeClass} ${safeSubject} — ${safeChapterTitle})`,
           modePrompt,

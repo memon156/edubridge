@@ -53,8 +53,10 @@ export function createRateLimiter(opts: RateLimiterOptions): RateLimiterMiddlewa
         const ip = req.ip || req.socket?.remoteAddress || 'unknown';
 
         const ipTimestamps = (ipBuckets.get(ip) || []).filter((t) => now - t < opts.windowMs);
+        if (ipTimestamps.length === 0) {
+          ipBuckets.delete(ip);
+        }
         if (ipTimestamps.length >= limit) {
-          if (ipTimestamps.length === 0) ipBuckets.delete(ip);
           res.setHeader('Retry-After', String(Math.ceil(opts.windowMs / 1000)));
           res.status(429).json({ error: opts.errorMessage });
           return;
@@ -64,8 +66,10 @@ export function createRateLimiter(opts: RateLimiterOptions): RateLimiterMiddlewa
           const userTimestamps = (userBuckets.get(verifiedUserKey) || []).filter(
             (t) => now - t < opts.windowMs
           );
+          if (userTimestamps.length === 0) {
+            userBuckets.delete(verifiedUserKey);
+          }
           if (userTimestamps.length >= limit) {
-            if (userTimestamps.length === 0) userBuckets.delete(verifiedUserKey);
             res.setHeader('Retry-After', String(Math.ceil(opts.windowMs / 1000)));
             res.status(429).json({ error: opts.errorMessage });
             return;

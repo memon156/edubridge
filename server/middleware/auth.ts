@@ -252,7 +252,9 @@ async function getGoogleSecureTokenCerts(): Promise<Record<string, string>> {
   if (Date.now() < firebaseCertCache.expiresAt && Object.keys(firebaseCertCache.certs).length > 0) {
     return firebaseCertCache.certs;
   }
-  const resp = await fetch('https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com');
+  const resp = await fetch('https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com', {
+    signal: AbortSignal.timeout(6000),
+  });
   if (!resp.ok) {
     throw new Error(`Failed to fetch Firebase public certificates (${resp.status}).`);
   }
@@ -316,6 +318,7 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<TokenPaylo
         const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_CFG.projectId)}/databases/${dbId}/documents/admins/${encodeURIComponent(uid)}`;
         const adminRes = await fetch(url, {
           headers: { Authorization: `Bearer ${idToken}` },
+          signal: AbortSignal.timeout(5000),
         });
         isAdmin = adminRes.ok;
         firebaseAdminCache.set(uid, { isAdmin, expiresAt: Date.now() + 60_000 });

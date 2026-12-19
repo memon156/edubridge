@@ -951,6 +951,7 @@ export const AiAssistantPage: React.FC = () => {
       try {
         const retryRes = await fetch('/api/ai/tutor', {
           method: 'POST',
+          signal: AbortSignal.timeout(30_000),
           headers: { 'Content-Type': 'application/json' },
           body: requestBody(false),
         });

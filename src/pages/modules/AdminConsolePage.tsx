@@ -344,6 +344,7 @@ export const AdminConsolePage: React.FC = () => {
           fetchAdminOverviewFirestore(),
           authSession?.token
             ? fetch('/api/admin/metrics', {
+                credentials: 'include',
                 headers: { Authorization: `Bearer ${authSession.token}` },
               })
                 .then((r) => (r.ok ? r.json() : null))

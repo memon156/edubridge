@@ -958,11 +958,18 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const lockAdminSession = useCallback(() => {
+    let tokenToRevoke: string | null = null;
     try {
+      tokenToRevoke = localStorage.getItem(ADMIN_TOKEN_STORAGE_KEY);
       localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
     } catch {
       // ignore
     }
+    void fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: tokenToRevoke ? { Authorization: `Bearer ${tokenToRevoke}` } : undefined,
+    }).catch(() => {});
     setAdminPasscodeToken(null);
     setAuthSession(null);
   }, []);

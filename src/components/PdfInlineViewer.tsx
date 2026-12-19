@@ -40,17 +40,41 @@ function isRenderablePdfUrl(rawUrl: string): boolean {
   }
 }
 
-function computeSafeDpr(width: number, height: number): number {
-  const rawDpr = Math.min(window.devicePixelRatio || 1, 2);
-  const maxDim = 3200;
-  const maxPixels = 6_000_000;
+const MAX_CANVAS_PIXELS = 6_000_000;
+const MAX_CANVAS_DIM = 3200;
+
+export function computeSafeDpr(width: number, height: number): number {
+  const rawDpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
   const dimLimit = Math.min(
     rawDpr,
-    maxDim / Math.max(1, width),
-    maxDim / Math.max(1, height),
-    Math.sqrt(maxPixels / Math.max(1, width * height))
+    MAX_CANVAS_DIM / Math.max(1, width),
+    MAX_CANVAS_DIM / Math.max(1, height),
+    Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, width * height))
   );
-  return Math.max(1, Math.min(rawDpr, dimLimit));
+  return Math.max(0.75, Math.min(rawDpr, dimLimit));
+}
+
+export function buildPdfJsDocumentOptions(url: string, lowBandwidth: boolean) {
+  return {
+    url,
+    cMapUrl: '/pdfjs/cmaps/',
+    cMapPacked: true,
+    standardFontDataUrl: '/pdfjs/standard_fonts/',
+    wasmUrl: '/pdfjs/wasm/',
+    iccUrl: '/pdfjs/iccs/',
+    rangeChunkSize: lowBandwidth ? 256 * 1024 : 512 * 1024,
+    disableRange: false,
+    // Keep disableStream true alongside disableAutoFetch so PDF.js aborts the full-file 200 GET
+    // after reading Accept-Ranges/Content-Length and fetches only needed 206 byte ranges.
+    disableStream: true,
+    disableAutoFetch: true,
+    useSystemFonts: true,
+    canvasMaxAreaInBytes: MAX_CANVAS_PIXELS * 4,
+  };
+}
+
+function formatMbLabel(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
@@ -63,7 +87,13 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
+  const loadingTaskRef = useRef<PDFDocumentLoadingTask | null>(null);
   const prevBaseUrlRef = useRef<string>('');
+  const loadStatsRef = useRef<{ startedAt: number; loadedBytes: number; totalBytes: number }>({
+    startedAt: 0,
+    loadedBytes: 0,
+    totalBytes: 0,
+  });
   const activeRenderRef = useRef<{
     task: RenderTask;
     settled: Promise<void>;
@@ -78,6 +108,7 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
   const [renderingPage, setRenderingPage] = useState(false);
   const [loadPct, setLoadPct] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [diagnosticNote, setDiagnosticNote] = useState('');
   const [reloadNonce, setReloadNonce] = useState(0);
   const [containerWidth, setContainerWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? Math.max(280, Math.min(820, window.innerWidth - 56)) : 720
@@ -120,7 +151,7 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
     };
   }, [fullscreen]);
 
-  // Lazy-load legacy PDF.js and stream document with CMaps/StandardFonts/WASM
+  // Lazy-load legacy PDF.js and stream document on demand using HTTP 206 byte ranges
   useEffect(() => {
     const isSameBaseBook = prevBaseUrlRef.current === baseUrl;
     prevBaseUrlRef.current = baseUrl;
@@ -132,6 +163,7 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
       setNumPages(0);
     }
     setErrorMsg('');
+    setDiagnosticNote('');
     setLoadPct(null);
 
     if (!canRenderWithPdfJs) {
@@ -141,7 +173,11 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
 
     let cancelled = false;
     let loadingTask: PDFDocumentLoadingTask | null = null;
+    const canvasEl = canvasRef.current;
     setLoadingDoc(true);
+
+    const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    loadStatsRef.current = { startedAt, loadedBytes: 0, totalBytes: 0 };
 
     (async () => {
       try {
@@ -149,47 +185,88 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
         if (cancelled) return;
         pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
 
-        loadingTask = pdfjsLib.getDocument({
+        const docOptions = buildPdfJsDocumentOptions(url, lowBandwidth);
+        console.info('[PdfInlineViewer] load_start', {
           url,
-          cMapUrl: '/pdfjs/cmaps/',
-          cMapPacked: true,
-          standardFontDataUrl: '/pdfjs/standard_fonts/',
-          wasmUrl: '/pdfjs/wasm/',
-          iccUrl: '/pdfjs/iccs/',
-          rangeChunkSize: lowBandwidth ? 512 * 1024 : 1024 * 1024,
-          disableAutoFetch: true,
-          disableStream: false,
-          useSystemFonts: true,
+          lowBandwidth,
+          rangeChunkSize: docOptions.rangeChunkSize,
+          disableRange: docOptions.disableRange,
+          disableStream: docOptions.disableStream,
+          disableAutoFetch: docOptions.disableAutoFetch,
         });
 
+        loadingTask = pdfjsLib.getDocument(docOptions);
+        loadingTaskRef.current = loadingTask;
+
+        let lastLoggedPct = -20;
         loadingTask.onProgress = (progressData: { loaded: number; total?: number }) => {
           if (cancelled) return;
-          if (progressData.total && progressData.total > 0) {
-            const pct = Math.min(100, Math.round((progressData.loaded / progressData.total) * 100));
+          const total = progressData.total || 0;
+          loadStatsRef.current.loadedBytes = progressData.loaded;
+          if (total > 0) {
+            loadStatsRef.current.totalBytes = total;
+            const pct = Math.min(100, Math.round((progressData.loaded / total) * 100));
             setLoadPct(pct);
+            if (pct - lastLoggedPct >= 15 || lastLoggedPct < 0) {
+              lastLoggedPct = pct;
+              console.info('[PdfInlineViewer] progress', {
+                url,
+                loadedBytes: progressData.loaded,
+                totalBytes: total,
+                percent: pct,
+              });
+            }
           }
         };
 
         const doc = await loadingTask.promise;
         if (cancelled) {
           void doc.cleanup();
+          void loadingTask.destroy();
           return;
         }
         if (pdfDocRef.current && pdfDocRef.current !== doc) {
           void pdfDocRef.current.cleanup();
         }
         pdfDocRef.current = doc;
+        const metadataMs = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt);
+        console.info('[PdfInlineViewer] metadata_ready', {
+          url,
+          numPages: doc.numPages,
+          metadataMs,
+          loadedBytes: loadStatsRef.current.loadedBytes,
+          totalBytes: loadStatsRef.current.totalBytes,
+        });
         setNumPages(doc.numPages);
         setPageNum((curr) => Math.max(1, Math.min(doc.numPages, curr)));
         setLoadingDoc(false);
       } catch (err: unknown) {
         if (cancelled) return;
+        const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: string }).name) : 'Error';
+        const status =
+          err && typeof err === 'object' && 'status' in err ? Number((err as { status?: unknown }).status) : undefined;
         const raw = err instanceof Error ? err.message : 'Unable to open this PDF file.';
+        console.error('[PdfInlineViewer] load_error', {
+          url,
+          name,
+          status: Number.isFinite(status) ? status : undefined,
+          message: raw,
+          loadedBytes: loadStatsRef.current.loadedBytes,
+          totalBytes: loadStatsRef.current.totalBytes,
+        });
+
+        const sizeNote =
+          loadStatsRef.current.totalBytes > 0
+            ? `File size: ${formatMbLabel(loadStatsRef.current.totalBytes)}`
+            : '';
+        const statusNote = Number.isFinite(status) ? `HTTP ${status}` : name;
+        setDiagnosticNote([statusNote, sizeNote].filter(Boolean).join(' • '));
+
         const friendly =
           raw.includes('Missing PDF') || raw.includes('Unexpected server response') || raw.includes('404')
-            ? 'This PDF file could not be loaded from the server.'
+            ? 'This PDF file could not be loaded from the server. Check connection or try again.'
             : raw.includes('CORS') || raw.includes('Failed to fetch')
-            ? 'Cross-origin restrictions prevented inline preview. Use Open in New Tab or Download PDF.'
+            ? 'Cross-origin restrictions prevented inline preview. Use Open in Browser Tab or Download PDF.'
             : raw;
         setErrorMsg(friendly);
         setLoadingDoc(false);
@@ -198,17 +275,24 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
 
     return () => {
       cancelled = true;
-      if (loadingTask) {
-        void loadingTask.destroy();
-      }
       if (pdfDocRef.current) {
         void pdfDocRef.current.cleanup();
         pdfDocRef.current = null;
       }
+      if (loadingTaskRef.current) {
+        void loadingTaskRef.current.destroy();
+        loadingTaskRef.current = null;
+      } else if (loadingTask) {
+        void loadingTask.destroy();
+      }
+      if (canvasEl) {
+        canvasEl.width = 0;
+        canvasEl.height = 0;
+      }
     };
   }, [url, baseUrl, lowBandwidth, canRenderWithPdfJs, reloadNonce]);
 
-  // Render active PDF page sequentially onto canvas using PDF.js v6 transform param
+  // Render active PDF page sequentially onto canvas and release per-page decoded resources promptly
   useEffect(() => {
     const doc = pdfDocRef.current;
     const canvas = canvasRef.current;
@@ -229,39 +313,57 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
       }
       if (cancelled || !doc || !canvas) return;
 
+      const renderStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const page = await doc.getPage(pageNum);
-      if (cancelled) return;
+      try {
+        if (cancelled) return;
 
-      const baseViewport = page.getViewport({ scale: 1 });
-      const fitScale = containerWidth / Math.max(1, baseViewport.width);
-      const scale = Math.max(0.35, fitScale * zoom);
-      const viewport = page.getViewport({ scale });
-      const dpr = computeSafeDpr(viewport.width, viewport.height);
+        const baseViewport = page.getViewport({ scale: 1 });
+        const fitScale = containerWidth / Math.max(1, baseViewport.width);
+        const scale = Math.max(0.35, fitScale * zoom);
+        const viewport = page.getViewport({ scale });
+        const dpr = computeSafeDpr(viewport.width, viewport.height);
 
-      canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
-      canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
-      canvas.style.width = `${Math.max(1, Math.floor(viewport.width))}px`;
-      canvas.style.height = `${Math.max(1, Math.floor(viewport.height))}px`;
+        canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
+        canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
+        canvas.style.width = `${Math.max(1, Math.floor(viewport.width))}px`;
+        canvas.style.height = `${Math.max(1, Math.floor(viewport.height))}px`;
 
-      const transform = dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined;
-      const task = page.render({
-        canvas,
-        viewport,
-        ...(transform ? { transform } : {}),
-      });
+        const transform = dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined;
+        const task = page.render({
+          canvas,
+          viewport,
+          ...(transform ? { transform } : {}),
+        });
 
-      const settled = task.promise.then(
-        () => undefined,
-        () => undefined
-      );
-      activeRenderRef.current = { task, settled };
+        const settled = task.promise.then(
+          () => undefined,
+          () => undefined
+        );
+        activeRenderRef.current = { task, settled };
 
-      await task.promise;
-      if (activeRenderRef.current?.task === task) {
-        activeRenderRef.current = null;
-      }
-      if (!cancelled) {
-        setRenderingPage(false);
+        await task.promise;
+        if (activeRenderRef.current?.task === task) {
+          activeRenderRef.current = null;
+        }
+        if (!cancelled) {
+          const renderMs = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - renderStart);
+          console.info('[PdfInlineViewer] page_rendered', {
+            pageNum,
+            numPages,
+            renderMs,
+            dpr: Number(dpr.toFixed(2)),
+            canvasWidth: canvas.width,
+            canvasHeight: canvas.height,
+          });
+          setRenderingPage(false);
+        }
+      } finally {
+        try {
+          page.cleanup();
+        } catch {
+          // ignore cleanup failures after cancelled render
+        }
       }
     }
 
@@ -269,7 +371,14 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
       if (cancelled) return;
       const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: string }).name) : '';
       if (name === 'RenderingCancelledException') return;
+      console.error('[PdfInlineViewer] render_error', {
+        url,
+        pageNum,
+        name,
+        message: err instanceof Error ? err.message : String(err),
+      });
       setRenderingPage(false);
+      setDiagnosticNote(`Page ${pageNum} • ${name || 'RenderError'}`);
       setErrorMsg(err instanceof Error ? err.message : 'Unable to render this PDF page.');
     });
 
@@ -279,7 +388,7 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
         activeRenderRef.current.task.cancel();
       }
     };
-  }, [pageNum, numPages, zoom, containerWidth, loadingDoc, errorMsg]);
+  }, [url, pageNum, numPages, zoom, containerWidth, loadingDoc, errorMsg]);
 
   function goToPage(nextPage: number) {
     if (!numPages) return;
@@ -440,6 +549,9 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
             <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-5 text-center space-y-3">
               <AlertCircle className="h-6 w-6 text-rose-500 mx-auto" />
               <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">{errorMsg}</p>
+              {diagnosticNote && (
+                <p className="text-[11px] font-mono text-rose-600/80 dark:text-rose-300/80">{diagnosticNote}</p>
+              )}
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
@@ -468,16 +580,6 @@ export const PdfInlineViewer: React.FC<PdfInlineViewerProps> = ({
                 </a>
               </div>
             </div>
-            <object
-              data={url}
-              type="application/pdf"
-              aria-label={title}
-              className="hidden md:block w-full h-[52vh] rounded-xl border border-slate-200 dark:border-[#1E3554] bg-white"
-            >
-              <div className="p-4 text-center text-xs text-slate-500 dark:text-[#A8B7CA]">
-                Use &ldquo;Open in Browser Tab&rdquo; or &ldquo;Download PDF&rdquo; above to view {title}.
-              </div>
-            </object>
           </div>
         ) : (
           <div className="relative mx-auto shrink-0 shadow-lg rounded-lg overflow-hidden bg-white">

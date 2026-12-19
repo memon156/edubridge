@@ -401,7 +401,7 @@ export const PracticeTestsPage: React.FC = () => {
           language,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setAiError(data.error || 'AI question generator is unavailable right now.');
         setAiGenerating(false);
@@ -458,7 +458,7 @@ export const PracticeTestsPage: React.FC = () => {
           structured: true,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setWrittenAiFeedback(data.error || 'Unable to check with AI right now. Compare against the Model Answer rubric below and choose a Self-Check score.');
       } else {

@@ -104,7 +104,7 @@ export const SolvedQaPage: React.FC = () => {
           language,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       setAiExplanations((prev) => ({
         ...prev,
         [item.id]: data.text || data.error || 'AI explanation is temporarily unavailable right now.',

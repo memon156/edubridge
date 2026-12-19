@@ -92,6 +92,8 @@ export async function isPdfCachedOffline(rawUrl?: string): Promise<boolean> {
   }
 }
 
+export const MAX_OFFLINE_CACHE_PDF_BYTES = 150 * 1024 * 1024;
+
 export async function cachePdfOffline(rawUrl: string): Promise<{ ok: boolean; bytes?: number; error?: string }> {
   if (!isSameOriginPdfUrl(rawUrl)) {
     return { ok: false, error: 'External portal links cannot be cached inside the browser; open the portal directly.' };
@@ -101,13 +103,63 @@ export async function cachePdfOffline(rawUrl: string): Promise<{ ok: boolean; by
   }
   try {
     const cleanUrl = normalizeCacheUrl(rawUrl);
+
+    // Pre-check Content-Length via HEAD so 150-500 MB textbooks are never buffered into browser RAM
+    try {
+      const headRes = await fetch(cleanUrl, { method: 'HEAD', credentials: 'same-origin' });
+      const headLen = Number(headRes.headers.get('content-length') || 0);
+      if (Number.isFinite(headLen) && headLen > MAX_OFFLINE_CACHE_PDF_BYTES) {
+        const mb = (headLen / (1024 * 1024)).toFixed(1);
+        return {
+          ok: false,
+          error: `This textbook is ${mb} MB, which exceeds the 150 MB browser offline cache limit. Stream it inline or use Download PDF instead.`,
+        };
+      }
+    } catch {
+      // Proceed to GET if HEAD is blocked
+    }
+
     const res = await fetch(cleanUrl, { credentials: 'same-origin' });
     if (!res.ok) {
       return { ok: false, error: `Download failed (${res.status}).` };
     }
-    const buf = await res.clone().arrayBuffer();
+    const contentLength = Number(res.headers.get('content-length') || 0);
+    if (Number.isFinite(contentLength) && contentLength > MAX_OFFLINE_CACHE_PDF_BYTES) {
+      try {
+        await res.body?.cancel();
+      } catch {
+        // ignore abort
+      }
+      const mb = (contentLength / (1024 * 1024)).toFixed(1);
+      return {
+        ok: false,
+        error: `This textbook is ${mb} MB, which exceeds the 150 MB browser offline cache limit. Stream it inline or use Download PDF instead.`,
+      };
+    }
+
     const headers = new Headers(res.headers);
     headers.set('x-edubridge-cached-at', new Date().toISOString());
+
+    const cache = await caches.open(PDF_CACHE_NAME);
+    if (contentLength > 0 && res.body) {
+      headers.set('x-edubridge-bytes', String(contentLength));
+      headers.set('content-length', String(contentLength));
+      const streamedRes = new Response(res.body, {
+        status: 200,
+        statusText: 'OK',
+        headers,
+      });
+      await cache.put(cleanUrl, streamedRes);
+      return { ok: true, bytes: contentLength };
+    }
+
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength > MAX_OFFLINE_CACHE_PDF_BYTES) {
+      return {
+        ok: false,
+        error: 'This textbook exceeds the 150 MB browser offline cache limit. Stream it inline or use Download PDF instead.',
+      };
+    }
     headers.set('x-edubridge-bytes', String(buf.byteLength));
     headers.set('content-length', String(buf.byteLength));
     const storedRes = new Response(buf, {
@@ -115,7 +167,6 @@ export async function cachePdfOffline(rawUrl: string): Promise<{ ok: boolean; by
       statusText: 'OK',
       headers,
     });
-    const cache = await caches.open(PDF_CACHE_NAME);
     await cache.put(cleanUrl, storedRes);
     return { ok: true, bytes: buf.byteLength };
   } catch (err: unknown) {

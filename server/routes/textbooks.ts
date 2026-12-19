@@ -319,6 +319,7 @@ textbooksRouter.post('/api/textbooks', requireAdmin, rateLimitUpload, async (req
       'PDF textbook uploaded directly to the EduBridge Book Library.',
     pdfUrl: `/api/textbooks/file/${encodeURIComponent(safeStoredName)}`,
     fileName: safeStoredName,
+    storedFileName: safeStoredName,
     fileSizeBytes,
     chaptersList: Array.isArray(chaptersList)
       ? chaptersList.map(String).map((x) => x.trim()).filter(Boolean).slice(0, 40)

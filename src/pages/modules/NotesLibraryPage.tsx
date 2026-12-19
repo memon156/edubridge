@@ -438,7 +438,7 @@ export const NotesLibraryPage: React.FC = () => {
           content: targetContent,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       setAiSummary(
         data.summary ||
           data.error ||
