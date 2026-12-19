@@ -35,9 +35,43 @@ const envPort = (() => {
 
 export const PORT = Number.isFinite(cliPort) && cliPort > 0 ? cliPort : envPort;
 
-export const DATA_DIR = path.resolve(process.cwd(), 'data');
+export const DATA_DIR = path.resolve(process.env.DATA_DIR?.trim() || path.join(process.cwd(), 'data'));
 export const STORE_PATH = path.join(DATA_DIR, 'store.json');
 export const PDF_JOBS_PATH = path.join(DATA_DIR, 'pdf-jobs.json');
+
+export function isPotentiallyEphemeralDataDir(opts?: {
+  dataDir?: string;
+  envDataDir?: string;
+  isProduction?: boolean;
+  isCloudRun?: boolean;
+}): { warn: boolean; reason?: string } {
+  const isProd = opts?.isProduction ?? IS_PRODUCTION;
+  if (!isProd) return { warn: false };
+
+  const configured = (opts?.envDataDir ?? process.env.DATA_DIR ?? '').trim();
+  const target = (opts?.dataDir ?? DATA_DIR).replace(/\\/g, '/');
+  const isCloudRun = opts?.isCloudRun ?? Boolean(process.env.K_SERVICE && process.env.K_REVISION);
+
+  if (!configured) {
+    return {
+      warn: true,
+      reason: 'DATA_DIR is not set; using default ./data directory which is ephemeral on container platforms.',
+    };
+  }
+  if (/^\/(tmp|var\/tmp)(\/|$)/.test(target)) {
+    return {
+      warn: true,
+      reason: `DATA_DIR (${target}) points to a temporary directory that will be wiped on restart.`,
+    };
+  }
+  if (isCloudRun && /^\/workspace(\/|$)/.test(target)) {
+    return {
+      warn: true,
+      reason: `DATA_DIR (${target}) points to the Cloud Run container filesystem rather than a persistent volume.`,
+    };
+  }
+  return { warn: false };
+}
 
 export const UPLOAD_DIR = path.resolve(process.cwd(), 'uploads', 'papers');
 export const PAPERS_TMP_DIR = path.resolve(UPLOAD_DIR, '.tmp');

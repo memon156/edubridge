@@ -1,6 +1,24 @@
 # EduBridge Pakistan 3.0
 
-**EduBridge Pakistan** is an offline-capable, Sindh Board (BISE Hyderabad & BSEK Karachi) Class 9 and Class 10 Matric study, examination, textbook archive, and Gemini AI Tutor platform.
+Offline-capable Sindh Board Class 9 & 10 exam simulator, textbook library, formula studio, and Gemini AI Tutor.
+
+**Live demo:** [https://your-deployment-url.example.com](https://your-deployment-url.example.com) *(replace with your deployed URL)*
+
+## Why EduBridge
+
+Sindh Board Matric students (BISE Hyderabad and BSEK Karachi) often struggle with fragmented PDFs, inconsistent past paper solutions, and unreliable classroom internet. EduBridge brings STBB-aligned textbooks, interactive Section A/B/C board exams, bilingual (English/Urdu) study notes, live formula calculators, and an AI tutor into one fast, offline-friendly workspace built specifically for Class 9 and Class 10 preparation.
+
+## Screenshots
+
+| Home & Dashboard | Board Exam Hall |
+| --- | --- |
+| ![EduBridge Home](docs/screenshots/home.png) | ![EduBridge Exam Hall](docs/screenshots/exam.png) |
+
+| AI Study Assistant | Admin Console |
+| --- | --- |
+| ![EduBridge AI Tutor](docs/screenshots/ai-tutor.png) | ![EduBridge Admin Console](docs/screenshots/admin.png) |
+
+*(Add captured PNGs under `docs/screenshots/` to display previews.)*
 
 ---
 
@@ -8,7 +26,7 @@
 
 - **Sindh Board Examination System**: Full-length Section A (MCQs), Section B (Short Questions with internal choice), and Section C (Detailed/Long Questions) simulations across Sciences, Mathematics, Computer Science, English, Urdu, Sindhi, Islamiat, and Pakistan Studies, with BISE grading (`A-1` through `F`) and chapter analytics.
 - **Gemini AI Study Assistant**: Streaming and unary responses in English, Urdu script, Sindhi script, and Roman Urdu, grounded in syllabus chapters and uploaded study notes, with automatic retries, secondary model fallback, and offline syllabus lookup when offline.
-- **Textbooks, Past Papers & Study Notes**: Resumable chunked PDF uploads, byte-range streaming (`PDF.js`), keyword extraction, and full-text chapter search.
+- **Textbooks, Past Papers & Study Notes**: Resumable chunked PDF uploads (up to 500 MB), HTTP byte-range streaming (`PDF.js`), keyword extraction, and full-text chapter search.
 - **Interactive Formulas & Diagram Studio**: 13 real-time Matric science & math formula calculators with worked examples and annotated curriculum diagrams.
 - **Student Progress & Admin Console**: XP/achievement tracking, study planner, student sync, and curriculum moderation backed by Express JSON storage (`data/`) and Firebase Firestore (`firestore.rules`).
 
@@ -19,12 +37,12 @@
 ```
 .
 ├── server/                     # Modular Express backend (compiled to dist-server/ via esbuild)
-│   ├── config/env.ts           # Env vars, runtime dirs, fail-fast production SESSION_SECRET guard
+│   ├── config/env.ts           # Env vars, DATA_DIR warning, fail-fast production SESSION_SECRET guard
+│   ├── exam/                   # Modular exam engine (types, helpers, session, question bank, custom exams)
 │   ├── middleware/             # Helmet (CSP/X-Frame-Options in prod), CORS, async scrypt auth, rate limits
 │   ├── routes/                 # Modular routers (health, auth, student, papers, textbooks, pdfJobs, admin, ai)
 │   ├── services/               # Atomic serialized store, disk/chunk storage, PDF worker, Gemini retries/fallback
 │   ├── utils/                  # Structured secret-redacting logger & input/PDF validators
-│   ├── examEngine.ts           # Board exam assembly, adaptive engine & question bank routes
 │   └── index.ts                # Express + Vite/dist entry point
 ├── src/                        # React 19 + TypeScript + Tailwind v4 frontend
 │   ├── components/             # Exam hall, calculators, PDF reader, admin panels, layout
@@ -33,9 +51,10 @@
 │   ├── lib/                    # Firebase SDK client & Firestore sync helpers
 │   ├── pages/                  # Learning modules, AI Tutor, Admin Console
 │   └── utils/                  # Pure XP/achievement helpers & PDF utilities
-├── docs/                       # Architecture, exhibition, and security documentation
+├── docs/                       # Architecture, auth ADR, storage, exhibition, and security docs
 ├── firestore.rules             # Default-deny, owner-isolated, schema-validated Firestore rules
-└── firebase-blueprint.json     # Firestore schema documentation
+├── firebase-applet-config.json # Public Firebase Web SDK config (imported by src/lib/firebase.ts & server/middleware/auth.ts)
+└── firebase-blueprint.json     # Firestore collection schema reference aligned with firestore.rules
 ```
 
 ---
@@ -67,7 +86,7 @@ npm start
 ```
 - `npm run build` builds the Vite client into `dist/` and bundles `server/index.ts` via `esbuild` into `dist-server/index.js`.
 - `npm start` executes `node dist-server/index.js` without runtime `tsx`.
-- In production (`NODE_ENV=production`), `SESSION_SECRET` (>= 32 chars) is mandatory at startup, and `/api/auth/admin-bootstrap` returns `403` unless a matching one-time `ADMIN_SETUP_TOKEN` is supplied (while `ADMIN_PASSCODE` is unset).
+- In production (`NODE_ENV=production`), `SESSION_SECRET` (>= 32 chars) is mandatory at startup (outside managed Cloud Run fallback), and `/api/auth/admin-bootstrap` returns `403` unless a matching one-time `ADMIN_SETUP_TOKEN` is supplied (while `ADMIN_PASSCODE` is unset).
 
 ### Verification Scripts
 | Script | Purpose |
@@ -79,7 +98,18 @@ npm start
 
 ---
 
+## Known Limitations & Roadmap
+
+- **Ephemeral container storage:** Local `data/store.json` and `uploads/` reset when a stateless container (such as Cloud Run) restarts or scales out. See [Storage Architecture](docs/STORAGE.md) for migration plans.
+- **Dual auth model:** Local signed tokens and Firebase ID tokens coexist; keep both covered by tests as routes evolve. See [Auth ADR](docs/ADR-auth.md).
+- **Scanned PDF extraction:** Image-only PDFs without selectable text currently return a 422 notice instead of running OCR.
+- **Roadmap:** Move server store/uploads to Firestore + Cloud Storage, add OCR support for scanned past papers, expand chapter coverage across all 10 Sindh Board subjects, and capture automated Playwright screenshots in CI.
+
+---
+
 ## Security & Documentation
+- [Dual Authentication ADR](docs/ADR-auth.md)
+- [Storage Architecture & Limits](docs/STORAGE.md)
 - [Firestore Security Specification](docs/security_spec.md)
 - [Exhibition Presentation Guide](docs/EXHIBITION_GUIDE.md)
 - [Pre-Upgrade Manifest](docs/pre-upgrade-manifest.json)

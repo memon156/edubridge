@@ -6,6 +6,7 @@ import {
   DATA_DIR,
   ensureRuntimeDirectories,
   IS_PRODUCTION,
+  isPotentiallyEphemeralDataDir,
   PORT,
 } from './config/env';
 import { requireAdmin } from './middleware/auth';
@@ -159,6 +160,14 @@ async function startServer() {
       port: PORT,
       environment: IS_PRODUCTION ? 'production' : 'development',
     });
+    const storageCheck = isPotentiallyEphemeralDataDir();
+    if (storageCheck.warn) {
+      logger.warn('ephemeral_storage_warning', {
+        dataDir: DATA_DIR,
+        message: storageCheck.reason,
+        docs: 'docs/STORAGE.md',
+      });
+    }
     resumeInterruptedPdfJobs();
     setInterval(() => {
       const now = Date.now();
