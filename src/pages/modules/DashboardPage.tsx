@@ -342,14 +342,93 @@ export const DashboardPage: React.FC = () => {
     <div className="space-y-5 sm:space-y-6">
       {contentError && <ErrorBanner message={contentError} onRetry={() => void refreshDynamicContent()} />}
 
-      {/* 1. PERSONALIZED WELCOME SECTION */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-[#1E3554] dark:bg-[#12243A] flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors">
+      {/* 1. PROBLEM-FIRST QUICK ENTRY ("What do you need today?") */}
+      <section aria-labelledby="dashboard-help-heading" className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2
+            id="dashboard-help-heading"
+            className="font-display text-lg sm:text-2xl font-bold tracking-tight text-navy dark:text-white"
+          >
+            What do you need today?
+          </h2>
+          <span className="text-xs font-medium text-muted dark:text-[#9FB2C2] tabular-nums">
+            {profile.classLevel === '9' ? t('class9') : t('class10')} · {profile.board} · {daysUntilExam} {t('daysLeft')}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {[
+            {
+              title: "Can't find textbooks",
+              action: 'Open textbooks',
+              to: '/app/textbooks',
+              icon: BookMarked,
+            },
+            {
+              title: "Don't understand a topic",
+              action: 'Ask AI tutor',
+              to: '/app/assistant',
+              icon: Sparkles,
+            },
+            {
+              title: 'Stuck in maths',
+              action: 'Solve step-by-step',
+              to: '/app/formulas',
+              icon: Calculator,
+            },
+            {
+              title: 'Need exam practice',
+              action: 'Start practice test',
+              to: '/app/tests',
+              icon: ClipboardCheck,
+            },
+            {
+              title: 'Need past papers',
+              action: 'Browse past papers',
+              to: '/app/papers',
+              icon: FileText,
+            },
+            {
+              title: "Don't know what to study",
+              action: 'Build a study plan',
+              to: '/app/planner',
+              icon: CalendarCheck,
+            },
+          ].map((tile) => {
+            const Icon = tile.icon;
+            return (
+              <button
+                key={tile.to}
+                type="button"
+                onClick={() => navigate(tile.to)}
+                className="group flex min-h-[72px] w-full items-center gap-3.5 rounded-2xl border border-slate-200 bg-surface p-4 text-start transition-colors hover:border-teal hover:bg-teal/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-saffron dark:border-navy-soft dark:bg-navy dark:hover:border-teal dark:hover:bg-navy-soft"
+              >
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal/12 text-teal group-hover:bg-teal group-hover:text-white transition-colors dark:bg-teal/20 dark:text-saffron">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-navy dark:text-white leading-snug">
+                    {tile.title}
+                  </p>
+                  <p className="mt-0.5 text-xs font-semibold text-teal dark:text-saffron">
+                    {tile.action}
+                  </p>
+                </div>
+                <ArrowRight className="h-4 w-4 shrink-0 text-muted group-hover:text-teal group-hover:translate-x-0.5 transition-all dark:text-[#9FB2C2] dark:group-hover:text-saffron" />
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 2. PERSONALIZED WELCOME SECTION */}
+      <section className="rounded-2xl border border-slate-200 bg-surface p-4 sm:p-6 dark:border-navy-soft dark:bg-navy flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors">
         <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-          <div className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-2xl bg-[#28C7F7] text-base sm:text-lg font-extrabold text-[#07111F]">
+          <div className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-2xl bg-navy text-base sm:text-lg font-extrabold text-saffron dark:bg-navy-deep">
             {profile.name.slice(0, 2).toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium text-slate-600 dark:text-[#A8B7CA] tabular-nums">
+            <p className="text-xs font-medium text-muted dark:text-[#9FB2C2] tabular-nums">
               {profile.classLevel === '9' ? t('class9') : t('class10')} · {profile.board} · {daysUntilExam} {t('daysLeft')}
             </p>
             {editingName ? (
@@ -359,14 +438,14 @@ export const DashboardPage: React.FC = () => {
                   value={nameDraft}
                   onChange={(e) => setNameDraft(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && saveName()}
-                  className="min-h-[40px] w-full sm:w-56 rounded-lg border border-[#28C7F7] bg-slate-50 px-3 py-1.5 text-sm font-bold text-slate-900 dark:bg-[#0D1B2D] dark:text-[#F8FAFC] focus:outline-none"
+                  className="min-h-[44px] w-full sm:w-56 rounded-lg border border-teal bg-canvas px-3 py-1.5 text-sm font-bold text-navy dark:border-teal dark:bg-navy-deep dark:text-white focus:outline-none focus:ring-2 focus:ring-saffron"
                   aria-label={t('editName')}
                   autoFocus
                 />
                 <button
                   type="button"
                   onClick={saveName}
-                  className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-lg bg-[#28C7F7] px-3.5 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] transition-colors"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg bg-saffron px-3.5 py-1.5 text-xs font-bold text-navy hover:bg-saffron-hover transition-colors"
                 >
                   <Check className="h-4 w-4" />
                   <span>Save</span>
@@ -374,16 +453,16 @@ export const DashboardPage: React.FC = () => {
               </div>
             ) : (
               <div className="mt-0.5 flex items-center gap-2 min-w-0">
-                <h2 className="font-display text-lg sm:text-2xl font-bold text-slate-900 dark:text-[#F8FAFC] break-words leading-snug">
+                <h3 className="font-display text-lg sm:text-xl font-bold text-navy dark:text-white break-words leading-snug">
                   {t('welcomeBack')}, {profile.name}
-                </h2>
+                </h3>
                 <button
                   type="button"
                   onClick={() => {
                     setNameDraft(profile.name);
                     setEditingName(true);
                   }}
-                  className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-[#A8B7CA] dark:hover:bg-[#0D1B2D] dark:hover:text-[#F8FAFC] shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7]"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-muted hover:bg-canvas hover:text-navy dark:text-[#9FB2C2] dark:hover:bg-navy-soft dark:hover:text-white shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-saffron"
                   title={t('editName')}
                   aria-label={t('editName')}
                 >
@@ -408,7 +487,7 @@ export const DashboardPage: React.FC = () => {
             onClick={() => navigate('/app/profile')}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-200 bg-canvas px-3.5 py-2 text-xs font-semibold text-navy hover:bg-slate-200 dark:border-navy-soft dark:bg-navy-deep dark:text-[#F1F6F7] dark:hover:bg-navy-soft transition-colors whitespace-nowrap"
           >
-            <GraduationCap className="h-3.5 w-3.5 text-teal dark:text-teal-light" />
+            <GraduationCap className="h-3.5 w-3.5 text-teal dark:text-saffron" />
             <span>Class {profile.classLevel}</span>
           </button>
           <button
@@ -438,27 +517,27 @@ export const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* Continue Where You Left Off (STBB Syllabus Lectures) */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#1E3554] dark:bg-[#12243A] flex flex-wrap items-center justify-between gap-3">
+      {/* Continue Where You Left Off */}
+      <section className="rounded-2xl border border-slate-200 bg-surface p-4 dark:border-navy-soft dark:bg-navy flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-700 dark:text-[#28C7F7]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal/15 text-teal dark:text-saffron">
             <Play className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-sky-700 dark:text-[#28C7F7]">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-teal dark:text-saffron">
               {t('continueLectureTitle')}
             </p>
             {lectureProgress.lastVisited ? (
-              <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+              <p className="text-sm font-bold text-navy dark:text-white truncate">
                 Class {lectureProgress.lastVisited.classLevel} · {lectureProgress.lastVisited.subject.toUpperCase()} — {lectureProgress.lastVisited.topicTitle}
               </p>
             ) : (
-              <p className="text-xs text-slate-600 dark:text-[#A8B7CA]">
+              <p className="text-xs text-muted dark:text-[#9FB2C2]">
                 {t('continueLectureEmpty')}
               </p>
             )}
             {lectureProgress.completedTopicIds.length > 0 && (
-              <p className="text-[11px] text-slate-500 dark:text-[#A8B7CA] tabular-nums">
+              <p className="text-[11px] text-muted dark:text-[#9FB2C2] tabular-nums">
                 {lectureProgress.completedTopicIds.length} {t('topicCompletedLabel')}
               </p>
             )}
@@ -476,7 +555,7 @@ export const DashboardPage: React.FC = () => {
               navigate('/app/lectures');
             }
           }}
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] whitespace-nowrap shrink-0"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal px-4 py-2 text-xs font-bold text-white hover:bg-teal-hover whitespace-nowrap shrink-0 transition-colors"
         >
           <span>{t('openLectures')}</span>
           <ArrowRight className="h-3.5 w-3.5" />

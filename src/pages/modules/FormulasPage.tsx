@@ -38,16 +38,16 @@ const FormulaCalculatorCard: React.FC<{ formula: FormulaDefinition }> = ({ formu
         </button>
       </div>
 
-      <div className="rounded-xl bg-[#07111F] border border-[#1E3554] px-4 py-3 text-center font-mono text-base font-bold text-[#28C7F7]">
+      <div className="rounded-xl bg-navy border border-navy-soft px-4 py-3 text-center font-mono text-base font-bold text-saffron dark:bg-navy-deep">
         {formula.equation}
       </div>
 
-      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{formula.plainDescription}</p>
+      <p className="text-xs text-muted dark:text-[#9FB2C2] leading-relaxed">{formula.plainDescription}</p>
 
       <div className="grid gap-3 sm:grid-cols-2">
         {formula.variables.map((v) => (
           <div key={v.symbol}>
-            <label className="block text-[11px] font-medium text-slate-500 mb-1">
+            <label className="block text-[11px] font-medium text-muted dark:text-[#9FB2C2] mb-1">
               {v.name} ({v.symbol}){v.unit ? ` [${v.unit}]` : ''}
             </label>
             <input
@@ -56,27 +56,34 @@ const FormulaCalculatorCard: React.FC<{ formula: FormulaDefinition }> = ({ formu
               min={v.min}
               value={values[v.symbol] ?? 0}
               onChange={(e) => setValues((prev) => ({ ...prev, [v.symbol]: Number(e.target.value) }))}
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-900"
+              className="w-full min-h-[44px] sm:min-h-[38px] rounded-lg border border-slate-200 bg-canvas px-3 py-1.5 font-mono text-xs tabular-nums dark:border-navy-soft dark:bg-navy-deep dark:text-white focus:border-teal focus:outline-none focus:ring-2 focus:ring-saffron"
             />
           </div>
         ))}
       </div>
 
-      <div className="rounded-xl border border-[#28C7F7]/30 bg-sky-50/70 p-3.5 dark:bg-[#0D1B2D] space-y-1">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-sky-800 dark:text-[#28C7F7] flex items-center gap-1.5">
+      <div className="rounded-xl border border-teal/30 bg-teal/8 p-3.5 dark:border-teal/40 dark:bg-navy-deep space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-teal dark:text-saffron flex items-center gap-1.5">
             <Calculator className="h-3.5 w-3.5" />
             {result.primaryLabel}
           </span>
-          <span className="font-mono text-sm font-bold text-slate-900 dark:text-[#F8FAFC] tabular-nums">
+          <span className="font-mono text-sm font-bold text-navy dark:text-white tabular-nums">
             {result.primaryValue}
           </span>
         </div>
-        {result.breakdown.map((line) => (
-          <p key={line} className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
-            {line}
-          </p>
-        ))}
+        {result.breakdown.length > 0 && (
+          <div className="pt-1 border-t border-teal/20 space-y-1">
+            <p className="text-[11px] font-semibold text-muted dark:text-[#9FB2C2]">
+              Step-by-step working
+            </p>
+            {result.breakdown.map((line) => (
+              <p key={line} className="font-mono text-[11px] text-navy dark:text-slate-200">
+                {line}
+              </p>
+            ))}
+          </div>
+        )}
       </div>
 
       <p className="text-xs text-slate-500 dark:text-slate-400 border-t border-slate-100 dark:border-slate-800 pt-2.5">

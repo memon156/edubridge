@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
+  CheckCircle2,
+  Circle,
+  ClipboardCheck,
   Languages,
   Loader2,
   Save,
@@ -9,6 +12,11 @@ import {
 } from 'lucide-react';
 import { useEdu } from '../../context/EduContext';
 import seedData from '../../data/languagePracticeSeed.json';
+import {
+  countDraftWords,
+  evaluateLanguageDraft,
+  type LanguageDraftCheckResult,
+} from '../../utils/languagePracticeCheck';
 
 type PracticeLang = 'en' | 'ur' | 'sd';
 type PracticeCategory = 'all' | 'short' | 'long' | 'grammar' | 'essay';
@@ -39,9 +47,7 @@ function loadDrafts(): Record<string, string> {
 }
 
 export function countPracticeWords(text: string): number {
-  const trimmed = text.trim();
-  if (!trimmed) return 0;
-  return trimmed.split(/\s+/).length;
+  return countDraftWords(text);
 }
 
 export const LanguagePracticePage: React.FC = () => {
@@ -57,6 +63,7 @@ export const LanguagePracticePage: React.FC = () => {
   const [aiFeedback, setAiFeedback] = useState('');
   const [aiError, setAiError] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
+  const [offlineCheck, setOfflineCheck] = useState<LanguageDraftCheckResult | null>(null);
 
   const filtered = useMemo(
     () =>
@@ -75,6 +82,7 @@ export const LanguagePracticePage: React.FC = () => {
   useEffect(() => {
     setAiFeedback('');
     setAiError('');
+    setOfflineCheck(null);
     setShowHint(false);
   }, [activePrompt?.id]);
 
@@ -98,6 +106,17 @@ export const LanguagePracticePage: React.FC = () => {
       setSavedNotice('Could not save draft — browser storage may be full.');
       window.setTimeout(() => setSavedNotice(''), 3000);
     }
+  }
+
+  function handleCheckDraftOffline() {
+    if (!activePrompt) return;
+    setOfflineCheck(
+      evaluateLanguageDraft({
+        text: answerText,
+        category: activePrompt.category,
+        hint: activePrompt.hint,
+      })
+    );
   }
 
   async function handleRequestAiFeedback() {
@@ -198,8 +217,8 @@ export const LanguagePracticePage: React.FC = () => {
                 onClick={() => setActiveLang(langOpt.id)}
                 className={`min-h-[44px] sm:min-h-[38px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition-colors ${
                   activeLang === langOpt.id
-                    ? 'border-[#28C7F7] bg-[#28C7F7] text-[#07111F]'
-                    : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#A8B7CA]'
+                    ? 'border-saffron bg-saffron text-navy'
+                    : 'border-slate-200 bg-canvas text-navy hover:bg-slate-200 dark:border-navy-soft dark:bg-navy-deep dark:text-[#9FB2C2]'
                 }`}
               >
                 {langOpt.label}
@@ -209,8 +228,8 @@ export const LanguagePracticePage: React.FC = () => {
         </div>
 
         {/* Honest Sample Placeholder Banner */}
-        <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200">
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2 rounded-xl border border-saffron/50 bg-saffron/15 px-3.5 py-2.5 text-xs text-navy dark:border-saffron/40 dark:bg-saffron/10 dark:text-[#F1F6F7]">
+          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-navy dark:text-saffron" />
           <span>{seedData.disclaimer}</span>
         </div>
 
@@ -221,10 +240,10 @@ export const LanguagePracticePage: React.FC = () => {
               key={cat}
               type="button"
               onClick={() => setCategory(cat)}
-              className={`min-h-[40px] sm:min-h-[34px] rounded-lg border px-3 py-1 text-xs font-semibold transition-colors ${
+              className={`min-h-[44px] sm:min-h-[34px] rounded-lg border px-3 py-1 text-xs font-semibold transition-colors ${
                 category === cat
-                  ? 'border-[#28C7F7] bg-sky-500/15 text-sky-700 dark:text-[#28C7F7]'
-                  : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-[#1E3554] dark:text-[#A8B7CA]'
+                  ? 'border-teal bg-teal text-white'
+                  : 'border-slate-200 text-muted hover:bg-canvas dark:border-navy-soft dark:text-[#9FB2C2]'
               }`}
             >
               {categoryLabel(cat)}
@@ -340,8 +359,16 @@ export const LanguagePracticePage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
+                  onClick={handleCheckDraftOffline}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-saffron px-4 py-2 text-xs font-bold text-navy hover:bg-saffron-hover transition-colors"
+                >
+                  <ClipboardCheck className="h-4 w-4" />
+                  <span>Check draft (offline)</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleSaveDraft}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold hover:bg-slate-50 dark:border-[#1E3554] dark:hover:bg-[#0D1B2D]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-navy hover:bg-canvas dark:border-navy-soft dark:text-white dark:hover:bg-navy-deep"
                 >
                   <Save className="h-4 w-4" />
                   <span>Save Draft</span>
@@ -351,20 +378,94 @@ export const LanguagePracticePage: React.FC = () => {
                   disabled={aiBusy || !isOnline}
                   title={!isOnline ? t('offlineAiNotice') : undefined}
                   onClick={handleRequestAiFeedback}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] disabled:opacity-50"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-teal px-4 py-2 text-xs font-bold text-white hover:bg-teal-hover disabled:opacity-50 transition-colors"
                 >
                   {aiBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
                   <span>{aiBusy ? 'Checking...' : t('getAiFeedback')}</span>
                 </button>
                 {savedNotice && (
-                  <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                  <span className="text-xs font-semibold text-success">
                     {savedNotice}
                   </span>
                 )}
               </div>
 
+              {offlineCheck && (
+                <div
+                  aria-live="polite"
+                  className="rounded-xl border border-teal/35 bg-teal/8 p-4 dark:border-teal/40 dark:bg-navy-deep space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-navy dark:text-white">
+                      Step-by-step draft check
+                    </p>
+                    <span className="text-[11px] font-medium text-muted dark:text-[#9FB2C2]">
+                      Sample outline check — not official board marks
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {offlineCheck.steps.map((step) => (
+                      <div key={step.label} className="flex items-start gap-2 text-xs">
+                        {step.passed ? (
+                          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-success" />
+                        ) : (
+                          <Circle className="h-4 w-4 shrink-0 mt-0.5 text-muted dark:text-[#9FB2C2]" />
+                        )}
+                        <div>
+                          <span className="font-bold text-navy dark:text-white">{step.label}: </span>
+                          <span className="text-muted dark:text-slate-300">{step.detail}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {offlineCheck.totalPoints > 0 && (
+                    <div
+                      dir={isRtl ? 'rtl' : 'ltr'}
+                      lang={activeLang}
+                      className={`grid gap-3 sm:grid-cols-2 border-t border-teal/20 pt-3 text-xs ${scriptFontClass}`}
+                    >
+                      <div className="space-y-1">
+                        <p className="font-sans text-[11px] font-bold text-success">
+                          Covered points ({offlineCheck.foundPoints.length})
+                        </p>
+                        {offlineCheck.foundPoints.length > 0 ? (
+                          <ul className="list-disc ps-4 space-y-0.5 text-navy dark:text-slate-200">
+                            {offlineCheck.foundPoints.map((pt) => (
+                              <li key={pt}>{pt}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="font-sans text-[11px] text-muted dark:text-[#9FB2C2]">
+                            None matched yet.
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="space-y-1">
+                        <p className="font-sans text-[11px] font-bold text-danger">
+                          Missing points ({offlineCheck.missingPoints.length})
+                        </p>
+                        {offlineCheck.missingPoints.length > 0 ? (
+                          <ul className="list-disc ps-4 space-y-0.5 text-navy dark:text-slate-200">
+                            {offlineCheck.missingPoints.map((pt) => (
+                              <li key={pt}>{pt}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="font-sans text-[11px] text-success">
+                            All sample outline points appear in your draft.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {!isOnline && (
-                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+                <div className="rounded-xl border border-saffron/50 bg-saffron/15 px-3.5 py-2.5 text-xs text-navy dark:text-[#F1F6F7]">
                   {t('offlineAiNotice')}
                 </div>
               )}
