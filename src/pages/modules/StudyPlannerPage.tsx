@@ -12,6 +12,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import { WeightedStudyPlanCard } from '../../components/WeightedStudyPlanCard';
 import { useEdu } from '../../context/EduContext';
 import { SUBJECT_META } from '../../data/curriculum';
 import type { SubjectId } from '../../types/edu';
@@ -354,6 +355,8 @@ export const StudyPlannerPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      <WeightedStudyPlanCard />
 
       {/* Add Task & AI Schedule Bar */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">

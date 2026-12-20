@@ -1,5 +1,6 @@
 export const PDF_CACHE_NAME = 'edubridge-pdfs-v3';
 const LOW_BANDWIDTH_KEY = 'edubridge_low_bandwidth_pdf';
+const LITE_MODE_KEY = 'edubridge_lite_mode';
 const LOW_BANDWIDTH_PROMPT_DISMISSED_KEY = 'edubridge_low_bandwidth_prompt_dismissed';
 
 interface NetworkInformationLike {
@@ -19,6 +20,33 @@ export function applyLowBandwidthDocumentFlag(enabled: boolean): void {
     document.documentElement.setAttribute('data-low-bandwidth', 'true');
   } else {
     document.documentElement.removeAttribute('data-low-bandwidth');
+  }
+}
+
+export function applyLiteModeDocumentFlag(enabled: boolean): void {
+  if (typeof document === 'undefined') return;
+  if (enabled) {
+    document.documentElement.setAttribute('data-lite-mode', 'true');
+  } else {
+    document.documentElement.removeAttribute('data-lite-mode');
+  }
+}
+
+export function isLiteMode(): boolean {
+  try {
+    return localStorage.getItem(LITE_MODE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setLiteModePreference(enabled: boolean): void {
+  try {
+    localStorage.setItem(LITE_MODE_KEY, enabled ? '1' : '0');
+    applyLiteModeDocumentFlag(enabled);
+    window.dispatchEvent(new CustomEvent('edubridge:lite-mode-changed', { detail: enabled }));
+  } catch {
+    applyLiteModeDocumentFlag(enabled);
   }
 }
 

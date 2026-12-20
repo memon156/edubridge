@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { AttachExternalPdfCard } from './admin/AttachExternalPdfCard';
 import { PdfInlineViewer } from './PdfInlineViewer';
 import { useEdu } from '../context/EduContext';
 import { useUploads } from '../context/UploadContext';
@@ -279,6 +280,8 @@ export const AdminPdfUploadQueuePanel: React.FC<{
           <p className="mt-1 font-mono text-2xl font-bold text-rose-500 tabular-nums">{jobStats.failed}</p>
         </div>
       </div>
+
+      <AttachExternalPdfCard onFlash={onFlash} onError={onError} />
 
       {/* Persistent Resumable Upload Form */}
       <form

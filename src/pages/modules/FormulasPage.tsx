@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Calculator, RotateCcw, Search } from 'lucide-react';
+import { MathStepSolver } from '../../components/MathStepSolver';
 import { useEdu } from '../../context/EduContext';
 import { SUBJECT_META } from '../../data/curriculum';
 import { evaluateFormula, FORMULAS } from '../../data/formulas';
@@ -104,11 +105,20 @@ export const FormulasPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4">
-        <div>
-          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">{t('formulas')}</h2>
-          <p className="text-xs text-slate-500">
-            Interactive Sindh Board Class 9 & 10 formulas with SI units, worked examples, and real-time step-by-step calculators.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">{t('formulas')}</h2>
+            <p className="text-xs text-slate-500">
+              Interactive Sindh Board Class 9 &amp; 10 formulas with SI units, worked examples, and real-time step-by-step calculators.
+            </p>
+          </div>
+          <a
+            href="#maths-solver"
+            className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-lg bg-saffron px-3.5 py-2 text-xs font-bold text-navy hover:bg-saffron-hover whitespace-nowrap shrink-0"
+          >
+            <Calculator className="h-4 w-4 shrink-0" />
+            <span>Step-by-step solver</span>
+          </a>
         </div>
 
         <div className="grid gap-3 md:grid-cols-3">
@@ -152,6 +162,10 @@ export const FormulasPage: React.FC = () => {
         {filtered.map((f) => (
           <FormulaCalculatorCard key={f.id} formula={f} />
         ))}
+      </div>
+
+      <div id="maths-solver" className="scroll-mt-24">
+        <MathStepSolver />
       </div>
     </div>
   );

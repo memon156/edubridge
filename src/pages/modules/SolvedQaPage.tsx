@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Bookmark, Check, Copy, Printer, Search, Sparkles } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
+import { AnswerChecker } from '../../components/AnswerChecker';
 import { QuestionVerificationBadge } from '../../components/QuestionVerificationBadge';
 import { useEdu } from '../../context/EduContext';
 import type { ClassLevel, SubjectId } from '../../types/edu';
@@ -109,12 +110,16 @@ export const SolvedQaPage: React.FC = () => {
       const data = await res.json().catch(() => ({}));
       setAiExplanations((prev) => ({
         ...prev,
-        [item.id]: data.text || data.error || 'AI explanation is temporarily unavailable right now.',
+        [item.id]:
+          res.ok && data.text
+            ? data.text
+            : 'The online AI explanation is not available right now. Use the model answer and key-point checker above to practice offline.',
       }));
     } catch {
       setAiExplanations((prev) => ({
         ...prev,
-        [item.id]: 'Unable to reach AI service. Review the key points and board-style tip above.',
+        [item.id]:
+          'Could not reach the online AI tutor right now. You can still review the model answer and check your own answer offline above.',
       }));
     }
     setAiLoadingId(null);
@@ -287,9 +292,13 @@ export const SolvedQaPage: React.FC = () => {
                 </div>
 
                 {item.boardStyleTip && (
-                  <p className="text-xs text-blue-600 dark:text-blue-400 font-medium">
+                  <p className="text-xs text-teal dark:text-teal-light font-medium">
                     Board Tip: {item.boardStyleTip}
                   </p>
+                )}
+
+                {item.type !== 'mcq' && item.keyPoints && item.keyPoints.length > 0 && (
+                  <AnswerChecker questionId={item.id} keyPoints={item.keyPoints} />
                 )}
 
                 <div className="no-print">

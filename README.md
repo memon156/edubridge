@@ -2,7 +2,8 @@
 
 Offline-capable Sindh Board Class 9 & 10 exam simulator, textbook library, formula studio, and Gemini AI Tutor.
 
-**Live demo:** [https://your-deployment-url.example.com](https://your-deployment-url.example.com) *(replace with your deployed URL)*
+<!-- TODO: Fill in your live deployment URL below after deploying -->
+**Live demo:** *(TODO: add your deployed URL after deploying)*
 
 ## Why EduBridge
 
@@ -10,15 +11,15 @@ Sindh Board Matric students (BISE Hyderabad and BSEK Karachi) often struggle wit
 
 ## Screenshots
 
-| Home & Dashboard | Board Exam Hall |
-| --- | --- |
-| ![EduBridge Home](docs/screenshots/home.png) | ![EduBridge Exam Hall](docs/screenshots/exam.png) |
+No screenshots are committed yet. To add previews before a demo:
 
-| AI Study Assistant | Admin Console |
-| --- | --- |
-| ![EduBridge AI Tutor](docs/screenshots/ai-tutor.png) | ![EduBridge Admin Console](docs/screenshots/admin.png) |
-
-*(Add captured PNGs under `docs/screenshots/` to display previews.)*
+1. Start the app locally (`npm run dev`).
+2. Open the app in a desktop or 360px mobile browser view and capture PNGs for:
+   - `docs/screenshots/home.png` (Home page)
+   - `docs/screenshots/exam.png` (Practice Centre / Board Exam Hall)
+   - `docs/screenshots/ai-tutor.png` (AI Study Assistant)
+   - `docs/screenshots/admin.png` (Admin Console)
+3. Once those files exist, you can embed them here with standard Markdown image links.
 
 ---
 
@@ -107,17 +108,34 @@ npm start
 
 ---
 
-### Admin Custom Claims (`firestore.rules` & `storage.rules`)
+### Admin Access (Starter-Tier Email Allow-List & Custom Claims)
 
-Both `firestore.rules` and `storage.rules` require the verified Firebase Auth custom claim `request.auth.token.admin == true` for administrator writes (no admin emails are hard-coded in rules).
+Both `firestore.rules` and `storage.rules` allow admin writes when the user is signed in with a **verified email** AND either:
+1. has the `admin: true` Firebase custom claim (if you use a user-owned Firebase project), **or**
+2. has their email listed in the `adminEmails()` allow-list.
 
-> **Important:** Setting custom claims with the Firebase Admin SDK requires a **user-owned** Firebase / Google Cloud project and IAM permission (`roles/firebaseauth.admin`). It cannot run against a Google-hosted Starter Tier project. Assign the claim to your admin account **before** deploying the updated rules so you keep admin access.
+No real email address is ever committed to this repository.
+
+#### Step 1: Set `ADMIN_EMAILS` for the Express server
+In your local `.env` or your hosting platform's environment variables / Secrets settings (never committed to Git):
+
+```env
+ADMIN_EMAILS=you@example.com
+```
+
+You can list multiple emails separated by commas (`admin1@example.com,admin2@example.com`). The placeholder `REPLACE_WITH_ADMIN_EMAIL@example.com` is ignored automatically.
+
+#### Step 2: Paste the rules into the Firebase Console
+1. Open the [Firebase Console](https://console.firebase.google.com/) and select your project.
+2. Go to **Firestore Database → Rules**, copy the contents of `firestore.rules`, replace `'replace_with_admin_email@example.com'` inside `adminEmails()` with your real lowercase Google email, and click **Publish**.
+3. If you enable Firebase Storage later, repeat the same step in **Storage → Rules** using `storage.rules`.
+4. Never commit your real email address back into `firestore.rules` or `storage.rules`.
+
+#### Optional (User-owned Firebase projects only): Custom Claims
+On a user-owned Firebase project (not Google-hosted Starter Tier), you can grant `admin: true` via Application Default Credentials (`roles/firebaseauth.admin`):
 
 ```bash
-# Authenticate with Application Default Credentials (never commit service-account JSON keys)
 gcloud auth application-default login
-
-# Grant admin: true to an existing verified Firebase Auth user
 npx tsx scripts/set-admin-claim.ts admin@example.com
 ```
 

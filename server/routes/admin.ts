@@ -3,7 +3,7 @@ import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { NOTES_DIR, TEXTBOOK_DIR, UPLOAD_DIR } from '../config/env';
-import { requireAdmin } from '../middleware/auth';
+import { type AuthRequest, parseAdminEmails, requireAdmin } from '../middleware/auth';
 import {
   normalizeStatus,
   readPdfJobs,
@@ -71,6 +71,57 @@ adminRouter.get('/api/admin/overview', requireAdmin, (_req, res) => {
       totalConversations: store.aiConversations.length,
     },
     adminSettings: store.adminSettings,
+  });
+});
+
+function classifyServerPdfUrl(url?: unknown): 'cloud' | 'localDisk' | 'external' | 'none' {
+  if (typeof url !== 'string' || !url.trim()) return 'none';
+  const trimmed = url.trim();
+  if (
+    trimmed.startsWith('https://firebasestorage.googleapis.com/') ||
+    trimmed.startsWith('https://storage.googleapis.com/')
+  ) {
+    return 'cloud';
+  }
+  if (
+    trimmed.startsWith('/api/textbooks/file/') ||
+    trimmed.startsWith('/api/papers/file/') ||
+    trimmed.startsWith('/api/notes/file/')
+  ) {
+    return 'localDisk';
+  }
+  if (/^https?:\/\//i.test(trimmed)) return 'external';
+  return 'none';
+}
+
+adminRouter.get('/api/admin/system-status', requireAdmin, (req: AuthRequest, res) => {
+  const store = readStore();
+  let cloud = 0;
+  let localDisk = 0;
+  let external = 0;
+  const urls: unknown[] = [
+    ...store.textbooks.map((tb) => tb.pdfUrl),
+    ...store.customPapers.map((p) => p.url),
+    ...store.uploadedNotes.map((n) => n.pdfUrl),
+  ];
+  for (const u of urls) {
+    const kind = classifyServerPdfUrl(u);
+    if (kind === 'cloud') cloud += 1;
+    else if (kind === 'localDisk') localDisk += 1;
+    else if (kind === 'external') external += 1;
+  }
+
+  res.json({
+    adminAccessMethod: req.authUser?.adminMethod || 'passcode',
+    allowlistConfigured: parseAdminEmails(process.env.ADMIN_EMAILS).length > 0,
+    passcodeConfigured: Boolean((process.env.ADMIN_PASSCODE || '').trim() || store.adminHash),
+    firebaseConfigured: fs.existsSync(path.resolve(process.cwd(), 'firebase-applet-config.json')),
+    pdfCounts: {
+      total: cloud + localDisk + external,
+      cloud,
+      localDisk,
+      external,
+    },
   });
 });
 

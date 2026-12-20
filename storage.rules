@@ -5,9 +5,22 @@ service firebase.storage {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
-    // Admin writes require a verified account with the admin custom claim.
+    // ADMIN ALLOW-LIST (for Starter-tier projects where custom claims cannot be set)
+    // Replace 'REPLACE_WITH_ADMIN_EMAIL@example.com' with your real admin email ONLY
+    // when pasting these rules into the Firebase Console — never commit a real email.
+    function adminEmails() {
+      return [
+        'replace_with_admin_email@example.com',
+      ];
+    }
+
+    // Admin writes require a verified account with either the admin custom claim
+    // OR an email listed in adminEmails().
     function isAdmin() {
-      return isSignedIn() && request.auth.token.admin == true;
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        (request.auth.token.email is string && request.auth.token.email.lower() in adminEmails())
+      );
     }
 
     function isValidPdfUpload() {

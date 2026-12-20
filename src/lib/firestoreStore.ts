@@ -1287,16 +1287,39 @@ export async function deletePdfJobFromFirestore(jobId: string): Promise<void> {
   }
 }
 
-export async function checkIsFirebaseAdmin(uid: string): Promise<boolean> {
-  if (!uid) return false;
+export async function checkFirebaseAdminStatus(
+  uid: string
+): Promise<{ isAdmin: boolean; method: 'custom-claim' | 'email-allowlist' | 'none' }> {
+  if (!uid) return { isAdmin: false, method: 'none' };
   try {
     const user = auth.currentUser;
-    if (!user || user.uid !== uid) return false;
+    if (!user || user.uid !== uid || !user.emailVerified) {
+      return { isAdmin: false, method: 'none' };
+    }
     const tokenResult = await user.getIdTokenResult();
-    return tokenResult.claims?.admin === true;
+    if (tokenResult.claims?.admin === true) {
+      return { isAdmin: true, method: 'custom-claim' };
+    }
+    const res = await fetch('/api/auth/admin-check', {
+      headers: { Authorization: `Bearer ${tokenResult.token}` },
+    });
+    if (!res.ok) return { isAdmin: false, method: 'none' };
+    const data = (await res.json()) as {
+      isAdmin?: boolean;
+      method?: 'custom-claim' | 'email-allowlist' | 'none';
+    };
+    return {
+      isAdmin: Boolean(data.isAdmin),
+      method: data.isAdmin ? data.method || 'email-allowlist' : 'none',
+    };
   } catch {
-    return false;
+    return { isAdmin: false, method: 'none' };
   }
+}
+
+export async function checkIsFirebaseAdmin(uid: string): Promise<boolean> {
+  const status = await checkFirebaseAdminStatus(uid);
+  return status.isAdmin;
 }
 
 export async function fetchAdminOverviewFirestore() {

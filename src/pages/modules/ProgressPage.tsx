@@ -31,6 +31,7 @@ import {
 import { EmptyState } from '../../components/UiStates';
 import { useEdu } from '../../context/EduContext';
 import { EXAM_MODE_META } from '../../data/examBlueprints';
+import { computeTopicScores } from '../../utils/topicScores';
 import type { AchievementRule, SubjectId } from '../../types/edu';
 
 function renderBadgeIcon(icon: AchievementRule['icon'], unlocked: boolean) {
@@ -65,6 +66,7 @@ export const ProgressPage: React.FC = () => {
     profile,
     allSubjects,
     allChapters,
+    allMcqs,
     quizHistory,
     shortLongAttempts,
     examSimAttempts,
@@ -256,6 +258,16 @@ export const ProgressPage: React.FC = () => {
 
     return Array.from(counts.values()).sort((a, b) => b.count - a.count);
   }, [quizHistory, examSimAttempts]);
+
+  const topicScores = useMemo(
+    () =>
+      computeTopicScores({
+        quizHistory,
+        examSimAttempts,
+        allMcqs,
+      }),
+    [quizHistory, examSimAttempts, allMcqs]
+  );
 
   function sendTopicToPlanner(topic: string, subject: SubjectId) {
     const due = new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10);
@@ -694,6 +706,95 @@ export const ProgressPage: React.FC = () => {
             })}
         </div>
       </div>
+
+      {/* Topic Scores with progress bars + Revise these first (<60%) */}
+      <section className="rounded-2xl border border-slate-200 bg-surface p-5 dark:border-navy-soft dark:bg-navy space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-base font-bold text-navy dark:text-white">
+              Score per topic
+            </h3>
+            <p className="text-xs text-muted dark:text-[#9FB2C2]">
+              Any topic under 60% appears in your Revise these first list.
+            </p>
+          </div>
+          <span className="text-xs font-semibold text-muted dark:text-[#9FB2C2] tabular-nums">
+            {topicScores.topics.length} topic(s) tracked
+          </span>
+        </div>
+
+        {topicScores.reviseFirst.length > 0 && (
+          <div className="rounded-xl border border-danger/30 bg-danger/10 p-4 space-y-2.5">
+            <p className="text-xs font-bold text-danger flex items-center gap-1.5">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>Revise these first (under 60%)</span>
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {topicScores.reviseFirst.map((item) => {
+                const added = addedWeakTopics.includes(item.topic);
+                return (
+                  <div
+                    key={`revise-${item.subject}-${item.topic}`}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-surface p-3 dark:bg-navy-deep"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-navy dark:text-white truncate">{item.topic}</p>
+                      <p className="text-[11px] text-danger font-semibold tabular-nums">
+                        {item.subject.toUpperCase()} · {item.scorePercent}%
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={added}
+                      onClick={() => sendTopicToPlanner(item.topic, item.subject)}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-saffron px-2.5 py-1 text-[11px] font-bold text-navy disabled:opacity-50 shrink-0"
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5" />
+                      <span>{added ? 'Planned' : 'Add'}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {topicScores.topics.length === 0 ? (
+          <p className="text-xs text-muted dark:text-[#9FB2C2]">
+            No topic scores yet. Finish a practice quiz or mock exam to see your score per topic here.
+          </p>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {topicScores.topics.map((item) => (
+              <div
+                key={`topic-${item.subject}-${item.topic}`}
+                className="rounded-xl border border-slate-200 bg-canvas p-3.5 dark:border-navy-soft dark:bg-navy-deep space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-navy dark:text-white truncate">{item.topic}</span>
+                  <span
+                    className={`font-mono font-bold tabular-nums shrink-0 ${
+                      item.needsRevision ? 'text-danger' : 'text-success'
+                    }`}
+                  >
+                    {item.scorePercent}%
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-slate-200 dark:bg-navy overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${item.needsRevision ? 'bg-danger' : 'bg-success'}`}
+                    style={{ width: `${item.scorePercent}%` }}
+                  />
+                </div>
+                <p className="text-[11px] text-muted dark:text-[#9FB2C2] tabular-nums">
+                  {item.subject.toUpperCase()} · {item.correctCount}/{item.attemptedCount} right
+                  {item.needsRevision ? ' · Revise first' : ' · On track'}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Weak Chapters & Frequently Missed Topics */}
       <div className="grid gap-6 lg:grid-cols-2">

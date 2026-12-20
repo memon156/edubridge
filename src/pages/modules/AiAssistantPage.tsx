@@ -759,6 +759,48 @@ export const AiAssistantPage: React.FC = () => {
       );
     };
 
+    const applyOfflineFallback = (friendlyReason: string, unconfigured = false) => {
+      const mappedStyle: AnswerStyle =
+        style === 'short'
+          ? 'short'
+          : style === 'long'
+          ? 'long'
+          : style === 'mcq'
+          ? 'mcq'
+          : style === 'numerical'
+          ? 'step-by-step'
+          : 'simple';
+      const offlineAnswer = runOfflineTutor({
+        query,
+        classLevel: classLevel === '10' ? '10' : '9',
+        subject: academicSubject,
+        style: mappedStyle,
+        notes,
+      });
+      updateThreadById(
+        targetThreadId,
+        (th) => ({
+          ...th,
+          messages: [
+            ...th.messages.filter((m) => m.id !== assistantId),
+            {
+              id: `offline-${Date.now()}`,
+              role: 'assistant',
+              content: `${friendlyReason}\n\n---\n\n**[Offline Syllabus Lookup — Demo / Built-in Notes]**\n\n${offlineAnswer}`,
+              timestamp: new Date().toISOString(),
+            },
+          ],
+          updatedAt: new Date().toISOString(),
+        }),
+        false
+      );
+      setErrorState({
+        message: friendlyReason,
+        retryPrompt: query,
+        unconfigured,
+      });
+    };
+
     try {
       const res = await fetch('/api/ai/tutor', {
         method: 'POST',
@@ -768,16 +810,17 @@ export const AiAssistantPage: React.FC = () => {
       });
 
       if (!res.ok) {
-        let errMsg = `AI service returned status ${res.status}.`;
         let unconfigured = res.status === 503;
         try {
           const errBody = await res.json();
-          if (errBody?.error) errMsg = errBody.error;
           if (errBody?.aiUnconfigured) unconfigured = true;
         } catch {
-          // ignore
+          // ignore parse failures
         }
-        setErrorState({ message: errMsg, retryPrompt: query, unconfigured });
+        const friendly = unconfigured
+          ? 'The online AI tutor is not set up right now, so here is a helpful answer from the built-in offline syllabus lookup.'
+          : 'The online AI tutor is busy or unavailable right now, so here is an answer from the built-in offline syllabus lookup.';
+        applyOfflineFallback(friendly, unconfigured);
         window.clearTimeout(timeoutId);
         return;
       }
@@ -941,11 +984,9 @@ export const AiAssistantPage: React.FC = () => {
       }
       const isAbort = err instanceof DOMException && err.name === 'AbortError';
       if (isAbort) {
-        setErrorState({
-          message:
-            'AI Tutor took too long to respond. Click Retry to ask again. / اے آئی ٹیوٹر کا جواب آنے میں دیر ہو گئی، براہِ کرم دوبارہ کوشش کریں۔',
-          retryPrompt: query,
-        });
+        applyOfflineFallback(
+          'The online AI tutor took too long to reply, so here is an answer from the built-in offline syllabus lookup.'
+        );
         return;
       }
       try {
@@ -960,19 +1001,17 @@ export const AiAssistantPage: React.FC = () => {
           applyUnaryResult(retryData.text);
           return;
         }
-        setErrorState({
-          message:
-            retryData?.error ||
-            'Unable to complete the AI request right now. Please click Retry. / اس وقت اے آئی جواب مکمل نہیں ہو سکا، براہِ کرم دوبارہ کوشش کریں۔',
-          retryPrompt: query,
-          unconfigured: retryRes.status === 503 || Boolean(retryData?.aiUnconfigured),
-        });
-      } catch (fallbackErr: unknown) {
-        const detail = fallbackErr instanceof Error ? fallbackErr.message : '';
-        setErrorState({
-          message: `Unable to reach AI Tutor${detail ? ` (${detail})` : ''}. Please click Retry or use Offline Lookup. / اے آئی ٹیوٹر فی الحال دستیاب نہیں ہے، دوبارہ کوشش کریں یا آف لائن سلیبس دیکھیں۔`,
-          retryPrompt: query,
-        });
+        const unconfigured = retryRes.status === 503 || Boolean(retryData?.aiUnconfigured);
+        applyOfflineFallback(
+          unconfigured
+            ? 'The online AI tutor is not set up right now, so here is an answer from the built-in offline syllabus lookup.'
+            : 'The online AI tutor is unavailable right now, so here is an answer from the built-in offline syllabus lookup.',
+          unconfigured
+        );
+      } catch {
+        applyOfflineFallback(
+          'Could not connect to the online AI tutor (you may be offline). Here is an answer from the built-in offline syllabus lookup.'
+        );
       }
     } finally {
       abortRef.current = null;

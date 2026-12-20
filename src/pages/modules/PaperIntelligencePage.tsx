@@ -218,9 +218,12 @@ export const PaperIntelligencePage: React.FC = () => {
 
       {/* Charts Row */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A]">
-          <h3 className="font-display text-sm font-bold mb-1">Sample Topic Emphasis Index (Illustrative)</h3>
-          <p className="text-xs text-slate-500 mb-4">Relative syllabus priority score out of 100 (sample model)</p>
+        <div className="lg:col-span-8 rounded-2xl border border-slate-200 bg-surface p-5 dark:border-navy-soft dark:bg-navy">
+          <p className="text-xs font-bold text-teal dark:text-saffron mb-1">
+            Demo data — illustrative only, not official STBB statistics
+          </p>
+          <h3 className="font-display text-sm font-bold mb-1">Sample Topic Emphasis Index</h3>
+          <p className="text-xs text-muted dark:text-[#9FB2C2] mb-4">Relative syllabus priority score out of 100 (demo model)</p>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={dataset.topics} layout="vertical" margin={{ left: 20 }}>
@@ -228,7 +231,7 @@ export const PaperIntelligencePage: React.FC = () => {
                 <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 11 }} />
                 <YAxis type="category" dataKey="topic" width={170} tick={{ fontSize: 11 }} />
                 <Tooltip />
-                <Bar dataKey="frequencyScore" fill="#28C7F7" radius={[0, 6, 6, 0]} />
+                <Bar dataKey="frequencyScore" fill="#0E7C86" radius={[0, 6, 6, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

@@ -65,6 +65,99 @@ export interface PdfHealthResult {
   latencyMs: number;
 }
 
+export interface FirebaseStorageAvailability {
+  available: boolean;
+  checked: boolean;
+  lastErrorCode?: string;
+  lastErrorMessage?: string;
+}
+
+let cachedStorageAvailability: FirebaseStorageAvailability = {
+  available: true,
+  checked: false,
+};
+
+export function markFirebaseStorageUnavailable(code?: string, message?: string): void {
+  cachedStorageAvailability = {
+    available: false,
+    checked: true,
+    lastErrorCode: code,
+    lastErrorMessage: message,
+  };
+}
+
+export function markFirebaseStorageAvailable(): void {
+  cachedStorageAvailability = {
+    available: true,
+    checked: true,
+  };
+}
+
+export function isFirebaseStorageUnavailable(): boolean {
+  return cachedStorageAvailability.checked && !cachedStorageAvailability.available;
+}
+
+export function getFirebaseStorageAvailability(): FirebaseStorageAvailability {
+  return { ...cachedStorageAvailability };
+}
+
+export function resetFirebaseStorageStatus(): void {
+  cachedStorageAvailability = { available: true, checked: false };
+}
+
+export function validateExternalPdfUrl(rawUrl: string): {
+  valid: boolean;
+  normalizedUrl?: string;
+  error?: string;
+} {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) {
+    return { valid: false, error: 'Please enter a PDF link URL.' };
+  }
+  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) {
+    return { valid: false, error: 'Only http:// or https:// links are allowed.' };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return { valid: false, error: 'Only http:// or https:// links are allowed.' };
+    }
+    if (!parsed.hostname || !parsed.hostname.includes('.')) {
+      return { valid: false, error: 'Please enter a valid web address (for example https://example.org/book.pdf).' };
+    }
+    return { valid: true, normalizedUrl: parsed.toString() };
+  } catch {
+    return { valid: false, error: 'Please enter a valid URL starting with https:// or http://.' };
+  }
+}
+
+export interface PdfInventoryRecord {
+  kind: 'textbook' | 'paper' | 'note';
+  id: string;
+  title: string;
+  classLevel: string;
+  subject: string;
+  storageKind: PdfStorageKind;
+  url?: string;
+  fileSizeBytes?: number;
+  healthStatus?: PdfHealthStatus;
+}
+
+export function buildPdfInventoryExport(records: PdfInventoryRecord[]) {
+  const counts = { total: records.length, cloud: 0, localDisk: 0, external: 0, none: 0 };
+  for (const r of records) {
+    if (r.storageKind === 'firebase-storage') counts.cloud += 1;
+    else if (r.storageKind === 'local-disk') counts.localDisk += 1;
+    else if (r.storageKind === 'external') counts.external += 1;
+    else counts.none += 1;
+  }
+  return {
+    exportedAt: new Date().toISOString(),
+    counts,
+    records,
+  };
+}
+
 export async function probePdfUrlHealth(
   rawUrl?: string,
   timeoutMs = 8000
@@ -277,11 +370,18 @@ export async function uploadPdfToFirebaseStorage(
     });
 
     const pdfUrl = await getDownloadURL(task.snapshot.ref);
+    markFirebaseStorageAvailable();
     return {
       pdfUrl,
       storagePath,
       fileSizeBytes: file.size,
     };
+  } catch (err: unknown) {
+    const classified = classifyPdfStorageError(err);
+    if (classified.isConfigurationIssue) {
+      markFirebaseStorageUnavailable(classified.code, classified.userMessage);
+    }
+    throw err;
   } finally {
     options.signal?.removeEventListener('abort', onAbort);
   }

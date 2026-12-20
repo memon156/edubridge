@@ -27,6 +27,7 @@ import type {
 import {
   classifyPdfStorageError,
   deletePdfFromFirebaseStorage,
+  isFirebaseStorageUnavailable,
   isFirebaseStorageUrl,
   uploadPdfToFirebaseStorage,
 } from '../utils/firebaseStoragePdf';
@@ -301,7 +302,7 @@ export const UploadProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             (await getQueuedPdfBlob(job.id)) ||
             (job.fingerprint ? await getQueuedPdfBlob(job.fingerprint) : null);
 
-          if (localFile) {
+          if (localFile && !isFirebaseStorageUnavailable()) {
             try {
               const cloudRes = await uploadPdfToFirebaseStorage(localFile, {
                 docType,
@@ -319,14 +320,25 @@ export const UploadProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               const classified = classifyPdfStorageError(storageErr);
               if (!classified.isCancelled) {
                 pushNotification({
-                  title: 'Cloud Storage Fallback',
-                  message: `${classified.userMessage} Keeping server PDF URL for now.`,
+                  title: 'Stored on Server Disk',
+                  message:
+                    classified.isConfigurationIssue
+                      ? 'Cloud storage is not enabled. This file is stored on the server and may be lost if the app restarts.'
+                      : `${classified.userMessage} Keeping server PDF URL for now.`,
                   category: 'system',
                 });
               }
             } finally {
               liveFilesByJobIdRef.current.delete(job.id);
             }
+          } else if (localFile && isFirebaseStorageUnavailable()) {
+            liveFilesByJobIdRef.current.delete(job.id);
+            pushNotification({
+              title: 'Stored on Server Disk',
+              message:
+                'Cloud storage is not enabled. This file is stored on the server and may be lost if the app restarts.',
+              category: 'system',
+            });
           }
         }
 

@@ -5,10 +5,13 @@ import path from 'path';
 import { IS_PRODUCTION, SESSION_COOKIE_NAME, SESSION_SECRET } from '../config/env';
 import { readStore } from '../services/store';
 
+export type AdminAccessMethod = 'custom-claim' | 'email-allowlist' | 'passcode' | 'none';
+
 export interface TokenPayload {
   uid: string;
   email: string;
   role: 'student' | 'admin';
+  adminMethod?: AdminAccessMethod;
   tv: number;
   exp: number;
 }
@@ -244,9 +247,38 @@ function loadFirebaseRuntimeConfig(): FirebaseRuntimeConfig | null {
   return null;
 }
 
+const PLACEHOLDER_ADMIN_EMAIL = 'replace_with_admin_email@example.com';
+
+export function parseAdminEmails(raw?: string): string[] {
+  if (!raw || typeof raw !== 'string') return [];
+  const seen = new Set<string>();
+  for (const part of raw.split(',')) {
+    const email = part.trim().toLowerCase();
+    if (!email || !email.includes('@') || email === PLACEHOLDER_ADMIN_EMAIL) continue;
+    seen.add(email);
+  }
+  return Array.from(seen);
+}
+
+export function evaluateFirebaseAdminClaim(
+  claims: { admin?: unknown; email?: unknown; email_verified?: unknown },
+  adminEmailsRaw: string | undefined = process.env.ADMIN_EMAILS
+): { isAdmin: boolean; method: 'custom-claim' | 'email-allowlist' | 'none' } {
+  if (claims.email_verified !== true) {
+    return { isAdmin: false, method: 'none' };
+  }
+  if (claims.admin === true) {
+    return { isAdmin: true, method: 'custom-claim' };
+  }
+  const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : '';
+  if (email && parseAdminEmails(adminEmailsRaw).includes(email)) {
+    return { isAdmin: true, method: 'email-allowlist' };
+  }
+  return { isAdmin: false, method: 'none' };
+}
+
 const FIREBASE_CFG = loadFirebaseRuntimeConfig();
 let firebaseCertCache: { certs: Record<string, string>; expiresAt: number } = { certs: {}, expiresAt: 0 };
-const firebaseAdminCache = new Map<string, { isAdmin: boolean; expiresAt: number }>();
 
 async function getGoogleSecureTokenCerts(): Promise<Record<string, string>> {
   if (Date.now() < firebaseCertCache.expiresAt && Object.keys(firebaseCertCache.certs).length > 0) {
@@ -285,6 +317,7 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<TokenPaylo
       iat?: number;
       email?: string;
       email_verified?: boolean;
+      admin?: boolean;
     };
     const nowSec = Math.floor(Date.now() / 1000);
     if (
@@ -308,29 +341,13 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<TokenPaylo
     if (!signatureValid) return null;
 
     const uid = payload.sub;
-    let isAdmin = false;
-    const cached = firebaseAdminCache.get(uid);
-    if (cached && Date.now() < cached.expiresAt) {
-      isAdmin = cached.isAdmin;
-    } else if (payload.email_verified) {
-      try {
-        const dbId = encodeURIComponent(FIREBASE_CFG.firestoreDatabaseId);
-        const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_CFG.projectId)}/databases/${dbId}/documents/admins/${encodeURIComponent(uid)}`;
-        const adminRes = await fetch(url, {
-          headers: { Authorization: `Bearer ${idToken}` },
-          signal: AbortSignal.timeout(5000),
-        });
-        isAdmin = adminRes.ok;
-        firebaseAdminCache.set(uid, { isAdmin, expiresAt: Date.now() + 60_000 });
-      } catch {
-        isAdmin = false;
-      }
-    }
+    const adminCheck = evaluateFirebaseAdminClaim(payload, process.env.ADMIN_EMAILS);
 
     return {
       uid,
       email: payload.email || '',
-      role: isAdmin ? 'admin' : 'student',
+      role: adminCheck.isAdmin ? 'admin' : 'student',
+      adminMethod: adminCheck.method,
       tv: 0,
       exp: payload.exp * 1000,
     };

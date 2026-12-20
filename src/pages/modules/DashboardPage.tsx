@@ -60,6 +60,7 @@ export const DashboardPage: React.FC = () => {
     shortLongAttempts,
     examSimAttempts,
     recentOpened,
+    notes,
     tasks,
     studySessions,
     completedChapterIds,
@@ -397,7 +398,7 @@ export const DashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('/app/tests?tab=exam-sim')}
-            className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7]"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-saffron px-4 py-2 text-xs font-bold text-navy hover:bg-saffron-hover transition-colors whitespace-nowrap"
           >
             <ClipboardCheck className="h-4 w-4" />
             <span>Start Board Exam</span>
@@ -405,28 +406,37 @@ export const DashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('/app/profile')}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#F8FAFC] dark:hover:bg-[#07111F] transition-colors whitespace-nowrap"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-200 bg-canvas px-3.5 py-2 text-xs font-semibold text-navy hover:bg-slate-200 dark:border-navy-soft dark:bg-navy-deep dark:text-[#F1F6F7] dark:hover:bg-navy-soft transition-colors whitespace-nowrap"
           >
-            <GraduationCap className="h-3.5 w-3.5 text-sky-600 dark:text-[#28C7F7]" />
+            <GraduationCap className="h-3.5 w-3.5 text-teal dark:text-teal-light" />
             <span>Class {profile.classLevel}</span>
           </button>
           <button
             type="button"
             onClick={loadDemoData}
-            className="inline-flex min-h-[42px] items-center rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#F8FAFC] dark:hover:bg-[#07111F] transition-colors whitespace-nowrap"
+            className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-200 bg-canvas px-3.5 py-2 text-xs font-semibold text-navy hover:bg-slate-200 dark:border-navy-soft dark:bg-navy-deep dark:text-[#F1F6F7] dark:hover:bg-navy-soft transition-colors whitespace-nowrap"
           >
             {t('demoData')}
           </button>
           <button
             type="button"
             onClick={resetDemoData}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:border-[#1E3554] dark:text-[#A8B7CA] dark:hover:bg-[#0D1B2D] transition-colors whitespace-nowrap"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-muted hover:bg-canvas dark:border-navy-soft dark:text-[#9FB2C2] dark:hover:bg-navy-deep transition-colors whitespace-nowrap"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>{t('resetDemo')}</span>
           </button>
         </div>
       </section>
+
+      {notes.some((n) => n.id.startsWith('demo-')) && (
+        <div
+          role="note"
+          className="rounded-xl border border-saffron/60 bg-saffron/15 px-4 py-3 text-xs font-medium text-navy dark:border-saffron/40 dark:bg-saffron/10 dark:text-[#F1F6F7]"
+        >
+          <strong>Demo data:</strong> Sample student notes, scores, and tasks are currently loaded for preview. This is not real student data or official Sindh Textbook Board content.
+        </div>
+      )}
 
       {/* Continue Where You Left Off (STBB Syllabus Lectures) */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#1E3554] dark:bg-[#12243A] flex flex-wrap items-center justify-between gap-3">

@@ -29,8 +29,20 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.uid == userId;
     }
 
+    // ADMIN ALLOW-LIST (for Starter-tier projects where custom claims cannot be set)
+    // Replace 'REPLACE_WITH_ADMIN_EMAIL@example.com' with your real admin email ONLY
+    // when pasting these rules into the Firebase Console — never commit a real email.
+    function adminEmails() {
+      return [
+        'replace_with_admin_email@example.com',
+      ];
+    }
+
     function isAdmin() {
-      return isVerifiedUser() && request.auth.token.admin == true;
+      return isVerifiedUser() && (
+        request.auth.token.admin == true ||
+        (request.auth.token.email is string && request.auth.token.email.lower() in adminEmails())
+      );
     }
 
     function isOwnerOrAdmin(userId) {

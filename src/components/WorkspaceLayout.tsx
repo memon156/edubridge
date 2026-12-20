@@ -15,6 +15,7 @@ import {
   GraduationCap,
   HardDrive,
   Home,
+  ImageOff,
   Info,
   Languages,
   LayoutDashboard,
@@ -99,6 +100,8 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
     setLanguage,
     darkMode,
     toggleDarkMode,
+    liteMode,
+    toggleLiteMode,
     profile,
     isOnline,
     pendingSyncCount,
@@ -191,35 +194,35 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
   }, [location.pathname, t]);
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-[#0D1B2D] text-[#F8FAFC]">
-      <div className="flex items-center justify-between border-b border-[#1E3554] px-5 py-4">
+    <div className="flex h-full flex-col bg-navy text-[#F1F6F7] dark:bg-navy-deep">
+      <div className="flex items-center justify-between border-b border-navy-soft px-5 py-4">
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7] rounded-md"
+          className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-saffron rounded-md"
         >
-          <span className="font-display text-base font-bold tracking-tight text-[#F8FAFC] whitespace-nowrap">
+          <span className="font-display text-base font-bold tracking-tight text-white whitespace-nowrap">
             {t('brandName')}
           </span>
         </button>
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
-          className="lg:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#A8B7CA] hover:bg-[#12243A] hover:text-white"
+          className="lg:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white/80 hover:bg-navy-soft hover:text-white"
           aria-label="Close menu"
         >
           <X className="h-5 w-5" />
         </button>
       </div>
 
-      <div className="px-4 py-3 border-b border-[#1E3554] space-y-2.5">
-        <div className="flex items-center gap-3 rounded-xl bg-[#12243A] px-3 py-2.5 border border-[#1E3554]">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#28C7F7] text-sm font-bold text-[#07111F]">
+      <div className="px-4 py-3 border-b border-navy-soft space-y-2.5">
+        <div className="flex items-center gap-3 rounded-xl bg-navy-soft/80 px-3 py-2.5 border border-white/10">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-saffron text-sm font-bold text-navy">
             {profile.name.slice(0, 2).toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-[#F8FAFC]">{profile.name}</p>
-            <p className="truncate text-xs text-[#A8B7CA]">
+            <p className="truncate text-sm font-semibold text-white">{profile.name}</p>
+            <p className="truncate text-xs text-white/75">
               {profile.classLevel === '9' ? t('class9') : t('class10')} · {profile.board}
             </p>
           </div>
@@ -260,12 +263,11 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
       <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-3" aria-label="Workspace navigation">
         {NAV_GROUPS.map((group) => (
           <div key={group.title} className="space-y-0.5">
-            <p className="px-3 pt-1 pb-1 text-[11px] font-semibold tracking-wide text-[#A8B7CA]/75">
+            <p className="px-3 pt-1 pb-1 text-[11px] font-semibold tracking-wide text-white/60">
               {group.title}
             </p>
             {group.items.map((item) => {
               const Icon = item.icon;
-              const isAiLink = item.to === '/app/assistant';
               return (
                 <NavLink
                   key={item.to}
@@ -275,10 +277,8 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
                   className={({ isActive }) =>
                     `flex min-h-[44px] lg:min-h-0 items-center gap-3 rounded-lg px-3 py-2.5 lg:py-2 text-sm font-medium transition-colors whitespace-nowrap ${
                       isActive
-                        ? isAiLink
-                          ? 'bg-[#8B5CF6] text-white font-semibold shadow-sm'
-                          : 'bg-[#28C7F7] text-[#07111F] font-bold shadow-sm'
-                        : 'text-[#A8B7CA] hover:bg-[#12243A] hover:text-[#F8FAFC]'
+                        ? 'bg-saffron text-navy font-bold shadow-sm'
+                        : 'text-white/80 hover:bg-navy-soft hover:text-white'
                     }`
                   }
                 >
@@ -291,8 +291,8 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
         ))}
 
         {isAdmin && (
-          <div className="space-y-0.5 border-t border-[#1E3554] pt-2.5">
-            <p className="px-3 pb-1 text-[11px] font-semibold tracking-wide text-[#A8B7CA]/75">
+          <div className="space-y-0.5 border-t border-navy-soft pt-2.5">
+            <p className="px-3 pb-1 text-[11px] font-semibold tracking-wide text-white/60">
               Admin
             </p>
             <NavLink
@@ -300,10 +300,10 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
               end
               onClick={() => setMobileOpen(false)}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                `flex min-h-[44px] lg:min-h-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
                   isActive && !location.search.includes('tab=pdf-uploads')
-                    ? 'bg-[#28C7F7] text-[#07111F] font-bold'
-                    : 'text-[#A8B7CA] hover:bg-[#12243A] hover:text-[#F8FAFC]'
+                    ? 'bg-saffron text-navy font-bold'
+                    : 'text-white/80 hover:bg-navy-soft hover:text-white'
                 }`
               }
             >
@@ -315,10 +315,10 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
               to="/app/admin?tab=pdf-uploads"
               onClick={() => setMobileOpen(false)}
               className={() =>
-                `flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                `flex min-h-[44px] lg:min-h-0 items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
                   location.pathname === '/app/admin' && location.search.includes('tab=pdf-uploads')
-                    ? 'bg-[#28C7F7] text-[#07111F] font-bold'
-                    : 'text-[#A8B7CA] hover:bg-[#12243A] hover:text-[#F8FAFC]'
+                    ? 'bg-saffron text-navy font-bold'
+                    : 'text-white/80 hover:bg-navy-soft hover:text-white'
                 }`
               }
             >
@@ -327,7 +327,7 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
                 <span className="truncate">PDF Uploads</span>
               </span>
               {activeUploadQueueCount > 0 && (
-                <span className="font-mono text-xs font-bold text-[#28C7F7] tabular-nums">
+                <span className="font-mono text-xs font-bold text-saffron tabular-nums">
                   {activeUploadQueueCount}
                 </span>
               )}
@@ -336,8 +336,8 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
         )}
       </nav>
 
-      <div className="border-t border-[#1E3554] p-3 pb-safe space-y-2">
-        <div className="flex items-center justify-between px-2 text-xs text-[#A8B7CA]">
+      <div className="border-t border-navy-soft p-3 pb-safe space-y-2">
+        <div className="flex items-center justify-between px-2 text-xs text-white/80">
           <span>
             {isOnline
               ? pendingSyncCount > 0
@@ -348,9 +348,9 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
               : t('offlineBannerTitle').split('—')[0].trim()}
           </span>
           {isOnline ? (
-            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#22C55E]" />
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
           ) : (
-            <CloudOff className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <CloudOff className="h-3.5 w-3.5 shrink-0 text-saffron" />
           )}
         </div>
         <PWAInstallButton variant="sidebar" />
@@ -358,7 +358,7 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
           <button
             type="button"
             onClick={() => navigate('/login')}
-            className="flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[#28C7F7] px-3 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] transition-colors"
+            className="flex min-h-[44px] w-full items-center justify-center rounded-lg bg-saffron px-3 py-2 text-xs font-bold text-navy hover:bg-saffron-hover transition-colors"
           >
             {t('signIn')} / {t('register')}
           </button>
@@ -366,7 +366,7 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#1E3554] px-3 py-2 text-xs font-medium text-[#A8B7CA] hover:bg-[#12243A] hover:text-[#F8FAFC] transition-colors"
+          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-xs font-medium text-white/85 hover:bg-navy-soft hover:text-white transition-colors"
         >
           <Home className="h-3.5 w-3.5" />
           <span>{t('backToLanding')}</span>
@@ -376,9 +376,9 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
   );
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] text-slate-900 dark:bg-[#07111F] dark:text-[#F8FAFC] flex overflow-x-clip">
+    <div className="min-h-screen bg-canvas text-navy dark:bg-[#0B1622] dark:text-[#F1F6F7] flex overflow-x-clip">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 border-e border-slate-200 dark:border-[#1E3554] sticky top-0 h-screen no-print">
+      <aside className="hidden lg:block w-64 shrink-0 border-e border-navy-soft sticky top-0 h-screen no-print">
         {sidebarContent}
       </aside>
 
@@ -392,18 +392,18 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
 
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-[#1E3554] dark:bg-[#0D1B2D]/95 px-2.5 sm:px-4 lg:px-6 py-1.5 sm:py-2.5 no-print">
+        <header className="sticky top-0 z-30 border-b border-navy-soft bg-navy text-white shadow-sm dark:bg-navy-deep px-2.5 sm:px-4 lg:px-6 pt-1.5 sm:pt-2.5 pb-1.5 sm:pb-2.5 no-print">
           <div className="flex items-center justify-between gap-1.5 sm:gap-4">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                className="lg:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-200 dark:border-[#1E3554] text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#12243A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7] shrink-0"
+                className="lg:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-white/20 text-white hover:bg-navy-soft shrink-0"
                 aria-label="Open navigation"
               >
                 <Menu className="h-5 w-5" />
               </button>
-              <h1 className="font-display text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
+              <h1 className="font-display text-sm sm:text-lg font-bold tracking-tight text-white truncate">
                 {currentTitle}
               </h1>
             </div>
@@ -442,45 +442,60 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
             <div className="flex items-center gap-1 sm:gap-2 shrink-0">
               <button
                 type="button"
+                onClick={toggleLiteMode}
+                aria-pressed={liteMode}
+                title={liteMode ? 'Lite mode is ON (diagrams and heavy images hidden)' : 'Turn on Lite mode'}
+                className={`inline-flex min-h-[44px] min-w-[44px] sm:min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2 sm:px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  liteMode
+                    ? 'border-saffron bg-saffron text-navy font-bold'
+                    : 'border-white/20 text-white/90 hover:bg-navy-soft'
+                }`}
+              >
+                <ImageOff className="h-4 w-4 shrink-0" />
+                <span className="hidden sm:inline">Lite mode</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setLanguage(language === 'en' ? 'ur' : 'en')}
-                className="inline-flex min-h-[44px] min-w-[44px] sm:min-w-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-[#1E3554] px-2 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#12243A] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7]"
+                className="inline-flex min-h-[44px] min-w-[44px] sm:min-w-0 items-center justify-center gap-1.5 rounded-lg border border-white/20 px-2 sm:px-3 py-1.5 text-xs font-semibold text-white/90 hover:bg-navy-soft whitespace-nowrap"
                 aria-label={t('languageLabel')}
               >
-                <Languages className="h-4 w-4 text-sky-600 dark:text-[#28C7F7]" />
+                <Languages className="h-4 w-4 text-saffron" />
                 <span className="hidden sm:inline">{t('languageLabel')}</span>
               </button>
 
               <button
                 type="button"
                 onClick={toggleDarkMode}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-200 dark:border-[#1E3554] text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#12243A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7]"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-white/20 text-white/90 hover:bg-navy-soft"
                 aria-label={darkMode ? t('lightMode') : t('darkMode')}
               >
-                {darkMode ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+                {darkMode ? <Sun className="h-4 w-4 text-saffron" /> : <Moon className="h-4 w-4" />}
               </button>
 
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setNotifOpen((o) => !o)}
-                  className="relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-200 dark:border-[#1E3554] text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#12243A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28C7F7]"
+                  className="relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-white/20 text-white/90 hover:bg-navy-soft"
                   aria-label={t('notifications')}
                 >
                   <Bell className="h-4 w-4" />
                   {unreadCount > 0 && (
-                    <span className="absolute top-1 end-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#28C7F7] px-1 text-[10px] font-bold text-[#07111F] tabular-nums">
+                    <span className="absolute top-1 end-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-saffron px-1 text-[10px] font-bold text-navy tabular-nums">
                       {unreadCount}
                     </span>
                   )}
                 </button>
                 {notifOpen && (
-                  <div className="absolute end-0 top-full mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-xl border border-slate-200 bg-white p-3 shadow-xl dark:border-[#1E3554] dark:bg-[#12243A] z-50">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-[#1E3554]">
-                      <span className="text-xs font-bold text-slate-900 dark:text-white">{t('notifications')}</span>
+                  <div className="absolute end-0 top-full mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-xl border border-slate-200 bg-surface p-3 text-navy shadow-xl dark:border-navy-soft dark:bg-navy dark:text-[#F1F6F7] z-50">
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-navy-soft">
+                      <span className="text-xs font-bold">{t('notifications')}</span>
                       <button
                         type="button"
                         onClick={markAllNotificationsRead}
-                        className="text-xs font-medium text-sky-700 hover:underline dark:text-[#28C7F7]"
+                        className="text-xs font-semibold text-teal hover:underline dark:text-teal-light"
                       >
                         {t('markAllRead')}
                       </button>
@@ -491,8 +506,8 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
                           key={n.id}
                           className={`rounded-lg p-2.5 text-xs ${
                             n.read
-                              ? 'bg-slate-50 text-slate-600 dark:bg-[#0D1B2D] dark:text-[#A8B7CA]'
-                              : 'bg-sky-50 text-slate-900 dark:bg-[#0D1B2D] dark:text-[#F8FAFC]'
+                              ? 'bg-canvas text-muted dark:bg-navy-deep dark:text-[#9FB2C2]'
+                              : 'bg-teal/10 text-navy dark:bg-navy-soft dark:text-white'
                           }`}
                         >
                           <p className="font-semibold">{n.title}</p>
@@ -505,6 +520,39 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
               </div>
             </div>
           </div>
+
+          {/* Horizontally scrollable quick-tabs on mobile with saffron active highlight */}
+          <nav
+            aria-label="Quick study tabs"
+            className="lg:hidden mt-2 -mx-2.5 sm:-mx-4 px-2.5 sm:px-4 pt-1.5 border-t border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+          >
+            {[
+              { to: '/app', label: 'Home', end: true },
+              { to: '/app/textbooks', label: 'Textbooks', end: false },
+              { to: '/app/papers', label: 'Past Papers', end: false },
+              { to: '/app/tests', label: 'Practice', end: false },
+              { to: '/app/formulas', label: 'Maths', end: false },
+              { to: '/app/qa', label: 'Q&A', end: false },
+              { to: '/app/assistant', label: 'AI Tutor', end: false },
+              { to: '/app/planner', label: 'Planner', end: false },
+              { to: '/app/progress', label: 'Progress', end: false },
+            ].map((tab) => (
+              <NavLink
+                key={tab.to}
+                to={tab.to}
+                end={tab.end}
+                className={({ isActive }) =>
+                  `inline-flex min-h-[44px] items-center rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    isActive
+                      ? 'bg-saffron text-navy font-bold'
+                      : 'text-white/85 hover:bg-navy-soft hover:text-white'
+                  }`
+                }
+              >
+                {tab.label}
+              </NavLink>
+            ))}
+          </nav>
         </header>
 
         <main className="flex-1 min-w-0 p-3.5 sm:p-6 pb-24 lg:pb-8 max-w-[1440px] w-full mx-auto">
@@ -514,7 +562,7 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
 
         {/* Mobile Bottom Quick Nav */}
         <nav
-          className="fixed bottom-0 inset-x-0 z-30 grid grid-cols-5 items-center border-t border-slate-200 bg-white/95 backdrop-blur px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden dark:border-[#1E3554] dark:bg-[#0D1B2D]/95 no-print"
+          className="fixed bottom-0 inset-x-0 z-30 grid grid-cols-5 items-center border-t border-navy-soft bg-navy/98 backdrop-blur px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden no-print"
           aria-label="Mobile quick actions"
         >
           {[
@@ -533,8 +581,8 @@ export const WorkspaceLayout: React.FC<{ children: React.ReactNode }> = ({ child
                 className={({ isActive }) =>
                   `flex flex-col items-center justify-center gap-0.5 min-h-[48px] min-w-[44px] px-1 py-1 rounded-lg text-[11px] font-medium transition-colors ${
                     isActive
-                      ? 'text-sky-700 dark:text-[#28C7F7] font-semibold'
-                      : 'text-slate-600 dark:text-[#A8B7CA] hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-saffron text-navy font-bold'
+                      : 'text-white/80 hover:text-white'
                   }`
                 }
               >

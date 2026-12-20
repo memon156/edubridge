@@ -6,12 +6,14 @@ import {
   clearSessionCookie,
   extractAuthToken,
   hashPassword,
+  parseAdminEmails,
   requireAdmin,
   requireAuth,
   setSessionCookie,
   signToken,
   verifyAdminPasscode,
   verifyConstantTimeSecret,
+  verifyFirebaseIdToken,
   verifyPassword,
   verifyToken,
 } from '../middleware/auth';
@@ -553,10 +555,30 @@ authRouter.post('/api/auth/admin-login', rateLimitAuth, async (req, res, next) =
   }
 });
 
+authRouter.get('/api/auth/admin-check', async (req, res) => {
+  const extracted = extractAuthToken(req);
+  const allowlistConfigured = parseAdminEmails(process.env.ADMIN_EMAILS).length > 0;
+  if (!extracted || extracted.token.split('.').length !== 3) {
+    res.json({ isAdmin: false, method: 'none', allowlistConfigured });
+    return;
+  }
+  const verified = await verifyFirebaseIdToken(extracted.token);
+  if (!verified) {
+    res.status(401).json({ isAdmin: false, method: 'none', allowlistConfigured });
+    return;
+  }
+  res.json({
+    isAdmin: verified.role === 'admin',
+    method: verified.adminMethod || 'none',
+    allowlistConfigured,
+  });
+});
+
 authRouter.get('/api/auth/admin-session', requireAdmin, (req: AuthRequest, res) => {
   res.json({
     authenticated: true,
     role: 'admin',
+    adminMethod: req.authUser?.adminMethod || 'passcode',
     uid: req.authUser?.uid || 'admin-root',
     email: req.authUser?.email || 'admin@edubridge.local',
   });

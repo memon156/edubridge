@@ -7,7 +7,10 @@ import { INITIAL_TEXTBOOKS } from '../data/textbooks';
 import { TRANSLATIONS } from '../data/translations';
 import { evaluateAchievements as evaluateAchievementsCore } from '../utils/gamification';
 import {
+  applyLiteModeDocumentFlag,
+  isLiteMode,
   isLowBandwidthMode,
+  setLiteModePreference,
   setLowBandwidthMode as persistLowBandwidthMode,
 } from '../utils/offlineCache';
 import {
@@ -17,7 +20,7 @@ import {
 } from '../utils/offlineDb';
 import { auth, signInWithGoogle, signOutFirebase } from '../lib/firebase';
 import {
-  checkIsFirebaseAdmin,
+  checkFirebaseAdminStatus,
   clearConfirmedUserDoc,
   createExamSimulationCloud,
   createQuizAttemptCloud,
@@ -70,6 +73,7 @@ export interface AuthSession {
   role: 'student' | 'admin';
   hasRecoveryPin?: boolean;
   isFirebaseAdmin?: boolean;
+  adminMethod?: 'custom-claim' | 'email-allowlist' | 'passcode' | 'none';
   viaPasscode?: boolean;
 }
 
@@ -211,6 +215,9 @@ interface EduContextValue extends PersistedEduState {
   pendingSyncCount: number;
   lowBandwidth: boolean;
   setLowBandwidth: (enabled: boolean) => void;
+  liteMode: boolean;
+  setLiteMode: (enabled: boolean) => void;
+  toggleLiteMode: () => void;
   flushOfflineSyncQueue: () => Promise<void>;
   setLanguage: (lang: Language) => void;
   toggleDarkMode: () => void;
@@ -283,11 +290,20 @@ const DEFAULT_PROFILE: StudentProfile = {
   lastActiveDate: '',
 };
 
+function detectSystemDarkMode(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+const DARK_MODE_MANUAL_KEY = 'edubridge_dark_mode_manual';
+
 function createEmptyState(): PersistedEduState {
   return {
     profile: DEFAULT_PROFILE,
     language: 'en',
-    darkMode: true,
+    darkMode: detectSystemDarkMode(),
     savedPaperIds: [],
     bookmarkedQuestionIds: [],
     bookmarkedNoteIds: [],
@@ -641,6 +657,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     user: User;
     idToken: string;
     isFirebaseAdmin: boolean;
+    adminMethod: 'custom-claim' | 'email-allowlist' | 'none';
   } | null>(null);
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings>({
     platformAnnouncement: '',
@@ -651,6 +668,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'offline'>('idle');
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
   const [lowBandwidth, setLowBandwidthState] = useState<boolean>(() => isLowBandwidthMode());
+  const [liteMode, setLiteModeState] = useState<boolean>(() => isLiteMode());
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const cloudReadyRef = useRef<boolean>(false);
   const hydratedUidRef = useRef<string | null>(null);
@@ -663,6 +681,23 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLowBandwidthState(enabled);
   }, []);
 
+  const setLiteMode = useCallback((enabled: boolean) => {
+    setLiteModePreference(enabled);
+    setLiteModeState(enabled);
+  }, []);
+
+  const toggleLiteMode = useCallback(() => {
+    setLiteModeState((prev) => {
+      const next = !prev;
+      setLiteModePreference(next);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    applyLiteModeDocumentFlag(liteMode);
+  }, [liteMode]);
+
   useEffect(() => {
     const syncQueueCount = () => {
       void listOfflineSyncQueue().then((items) => setPendingSyncCount(items.length));
@@ -671,13 +706,35 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const next = (evt as CustomEvent<boolean>).detail;
       if (typeof next === 'boolean') setLowBandwidthState(next);
     };
+    const onLiteChanged = (evt: Event) => {
+      const next = (evt as CustomEvent<boolean>).detail;
+      if (typeof next === 'boolean') setLiteModeState(next);
+    };
     syncQueueCount();
     window.addEventListener('edubridge:sync-queue-changed', syncQueueCount);
     window.addEventListener('edubridge:low-bandwidth-changed', onLowBwChanged);
+    window.addEventListener('edubridge:lite-mode-changed', onLiteChanged);
     return () => {
       window.removeEventListener('edubridge:sync-queue-changed', syncQueueCount);
       window.removeEventListener('edubridge:low-bandwidth-changed', onLowBwChanged);
+      window.removeEventListener('edubridge:lite-mode-changed', onLiteChanged);
     };
+  }, []);
+
+  // Follow system color scheme when the user has not chosen a manual override
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (e: MediaQueryListEvent) => {
+      try {
+        if (localStorage.getItem(DARK_MODE_MANUAL_KEY) === '1') return;
+      } catch {
+        // ignore storage errors
+      }
+      setState((prev) => ({ ...prev, darkMode: e.matches }));
+    };
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
   }, []);
 
   const toCloudWorkspace = useCallback((s: PersistedEduState): CloudUserWorkspace => {
@@ -908,9 +965,14 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const unsubscribeAuth = onIdTokenChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (user) {
-        const isAdmin = await checkIsFirebaseAdmin(user.uid);
+        const adminStatus = await checkFirebaseAdminStatus(user.uid);
         const idToken = await user.getIdToken().catch(() => '');
-        setFirebaseAuthState({ user, idToken, isFirebaseAdmin: isAdmin });
+        setFirebaseAuthState({
+          user,
+          idToken,
+          isFirebaseAdmin: adminStatus.isAdmin,
+          adminMethod: adminStatus.method,
+        });
         if (user.emailVerified && hydratedUidRef.current !== user.uid) {
           await hydrateUserFromFirestore(user).catch(() => setSyncStatus('offline'));
         }
@@ -1013,9 +1075,14 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const syncFromCloud = useCallback(async () => {
     if (!auth.currentUser) return;
-    const isAdmin = await checkIsFirebaseAdmin(auth.currentUser.uid);
+    const adminStatus = await checkFirebaseAdminStatus(auth.currentUser.uid);
     const idToken = await auth.currentUser.getIdToken().catch(() => '');
-    setFirebaseAuthState({ user: auth.currentUser, idToken, isFirebaseAdmin: isAdmin });
+    setFirebaseAuthState({
+      user: auth.currentUser,
+      idToken,
+      isFirebaseAdmin: adminStatus.isAdmin,
+      adminMethod: adminStatus.method,
+    });
     if (auth.currentUser.emailVerified) {
       setSyncStatus('syncing');
       await hydrateUserFromFirestore(auth.currentUser);
@@ -1092,6 +1159,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         name: firebaseAuthState.user.displayName || state.profile.name || 'Administrator',
         role: 'admin',
         isFirebaseAdmin: true,
+        adminMethod: firebaseAuthState.adminMethod,
         viaPasscode: false,
       };
     }
@@ -1103,6 +1171,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         name: firebaseAuthState?.user.displayName || 'Administrator',
         role: 'admin',
         isFirebaseAdmin: false,
+        adminMethod: 'passcode',
         viaPasscode: true,
       };
     }
@@ -1114,6 +1183,7 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         name: firebaseAuthState.user.displayName || state.profile.name || 'Student',
         role: 'student',
         isFirebaseAdmin: false,
+        adminMethod: 'none',
         viaPasscode: false,
       };
     }
@@ -1130,6 +1200,11 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const toggleDarkMode = useCallback(() => {
+    try {
+      localStorage.setItem(DARK_MODE_MANUAL_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
     setState((prev) => ({ ...prev, darkMode: !prev.darkMode }));
   }, []);
 
@@ -1917,6 +1992,9 @@ export const EduProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     pendingSyncCount,
     lowBandwidth,
     setLowBandwidth,
+    liteMode,
+    setLiteMode,
+    toggleLiteMode,
     flushOfflineSyncQueue,
     setLanguage,
     toggleDarkMode,

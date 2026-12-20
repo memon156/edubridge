@@ -1,6 +1,28 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  /* Core Exhibition Design System Tokens */
+  --color-navy: #12263A;
+  --color-navy-deep: #0B1927;
+  --color-navy-soft: #1B344D;
+  --color-teal: #0E7C86;
+  --color-teal-hover: #0A636B;
+  --color-teal-light: #4CC9D6;
+  --color-saffron: #FFB703;
+  --color-saffron-hover: #E5A400;
+  --color-canvas: #F1F6F7;
+  --color-surface: #FFFFFF;
+  --color-muted: #587084;
+  --color-danger: #C93C55;
+  --color-success: #1B9A59;
+
+  /* Typography */
+  --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-sans: 'DM Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
 @layer base {
   :root {
     --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
@@ -9,33 +31,33 @@
     --font-urdu: 'Noto Nastaliq Urdu', 'DM Sans', serif;
     --font-sindhi: 'Noto Naskh Arabic', 'MB Lateefi', 'Lateef', 'Tahoma', serif;
 
-    /* Light surface palette */
-    --eb-bg-main: #F4F7FB;
+    /* Light surface palette mapped to design tokens */
+    --eb-bg-main: #F1F6F7;
     --eb-bg-secondary: #FFFFFF;
     --eb-bg-card: #FFFFFF;
-    --eb-border: #D9E2EC;
-    --eb-accent: #0284C7;
-    --eb-accent-bright: #28C7F7;
-    --eb-accent-secondary: #38BDF8;
-    --eb-text-primary: #0F172A;
-    --eb-text-secondary: #475569;
-    --eb-success: #22C55E;
-    --eb-error: #EF4444;
+    --eb-border: #D4E0E4;
+    --eb-accent: #0E7C86;
+    --eb-accent-bright: #FFB703;
+    --eb-accent-secondary: #0E7C86;
+    --eb-text-primary: #12263A;
+    --eb-text-secondary: #587084;
+    --eb-success: #1B9A59;
+    --eb-error: #C93C55;
   }
 
   .dark {
-    /* Signature Dark Navy & Cyan Design Identity */
-    --eb-bg-main: #07111F;
-    --eb-bg-secondary: #0D1B2D;
-    --eb-bg-card: #12243A;
-    --eb-border: #1E3554;
-    --eb-accent: #28C7F7;
-    --eb-accent-bright: #28C7F7;
-    --eb-accent-secondary: #38BDF8;
-    --eb-text-primary: #F8FAFC;
-    --eb-text-secondary: #A8B7CA;
-    --eb-success: #22C55E;
-    --eb-error: #EF4444;
+    /* Matching Dark Mode Palette */
+    --eb-bg-main: #0B1622;
+    --eb-bg-secondary: #0F2032;
+    --eb-bg-card: #12263A;
+    --eb-border: #213C56;
+    --eb-accent: #4CC9D6;
+    --eb-accent-bright: #FFB703;
+    --eb-accent-secondary: #4CC9D6;
+    --eb-text-primary: #F1F6F7;
+    --eb-text-secondary: #9FB2C2;
+    --eb-success: #2CC074;
+    --eb-error: #E55A72;
   }
 
   html {
@@ -48,6 +70,18 @@
     background-color: var(--eb-bg-main);
     color: var(--eb-text-primary);
     overflow-x: clip;
+  }
+
+  /* Clear, visible keyboard focus everywhere */
+  :focus-visible {
+    outline: 2.5px solid #0E7C86;
+    outline-offset: 2px;
+  }
+
+  .dark :focus-visible,
+  header :focus-visible,
+  aside :focus-visible {
+    outline-color: #FFB703;
   }
 
   html[dir="rtl"] body {
@@ -81,6 +115,15 @@
     line-height: 1.9;
   }
 
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
   /* Touch ergonomics & zero horizontal overflow across all 360px+ phones */
   a, button, input, select, textarea {
     touch-action: manipulation;
@@ -109,16 +152,26 @@
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
 
-  /* Low-bandwidth mode: disable decorative animations & transitions to conserve battery/CPU */
-  html[data-low-bandwidth='true'] {
+  /* Low-bandwidth & Lite mode: hide heavy images/diagrams and disable decorative motion */
+  html[data-low-bandwidth='true'],
+  html[data-lite-mode='true'] {
     scroll-behavior: auto;
   }
+
   html[data-low-bandwidth='true'] *,
   html[data-low-bandwidth='true'] *::before,
-  html[data-low-bandwidth='true'] *::after {
+  html[data-low-bandwidth='true'] *::after,
+  html[data-lite-mode='true'] *,
+  html[data-lite-mode='true'] *::before,
+  html[data-lite-mode='true'] *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+  }
+
+  html[data-lite-mode='true'] [data-heavy-media='true'],
+  html[data-lite-mode='true'] img.heavy-image {
+    display: none !important;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -128,6 +181,8 @@
     *, *::before, *::after {
       transition-duration: 0.01ms !important;
       animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
     }
   }
 }
@@ -141,6 +196,6 @@
   }
   body {
     background: #ffffff !important;
-    color: #0f172a !important;
+    color: #12263A !important;
   }
 }

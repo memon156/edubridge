@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Cloud,
+  Download,
   ExternalLink,
   HardDrive,
   Loader2,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEdu } from '../../context/EduContext';
 import {
+  buildPdfInventoryExport,
   classifyPdfStorageLocation,
   probePdfUrlHealth,
   type PdfHealthResult,
@@ -137,6 +139,31 @@ export const AdminStorageHealthPanel: React.FC = () => {
     }
   };
 
+  const handleExportPdfList = () => {
+    const payload = buildPdfInventoryExport(
+      rows.map((r) => ({
+        kind: r.kind,
+        id: r.id,
+        title: r.title,
+        classLevel: r.classLevel,
+        subject: r.subject,
+        storageKind: r.storageKind,
+        url: r.url,
+        fileSizeBytes: r.fileSizeBytes,
+        healthStatus: results[r.key]?.status,
+      }))
+    );
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `edubridge-pdf-inventory-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A]">
@@ -147,15 +174,26 @@ export const AdminStorageHealthPanel: React.FC = () => {
               {t('storageHealthSubtitle')}
             </p>
           </div>
-          <button
-            type="button"
-            disabled={checkingAll || filtered.length === 0}
-            onClick={() => void checkAll()}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] disabled:opacity-50"
-          >
-            {checkingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            <span>{t('checkStorageHealth')}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={rows.length === 0}
+              onClick={handleExportPdfList}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold hover:border-[#28C7F7] disabled:opacity-50 dark:border-[#1E3554]"
+            >
+              <Download className="h-4 w-4" />
+              <span>{t('exportPdfList')}</span>
+            </button>
+            <button
+              type="button"
+              disabled={checkingAll || filtered.length === 0}
+              onClick={() => void checkAll()}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] disabled:opacity-50"
+            >
+              {checkingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+              <span>{t('checkStorageHealth')}</span>
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5 text-xs">

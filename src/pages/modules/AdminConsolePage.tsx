@@ -31,6 +31,7 @@ import { AdminExamBuilderPanel } from '../../components/admin/AdminExamBuilderPa
 import { AdminQuestionBankPanel } from '../../components/admin/AdminQuestionBankPanel';
 import { AdminBulkImportPanel } from '../../components/admin/AdminBulkImportPanel';
 import { AdminStorageHealthPanel } from '../../components/admin/AdminStorageHealthPanel';
+import { AdminSystemStatusCard } from '../../components/admin/AdminSystemStatusCard';
 import { useEdu, type DiagramNoteItem, type GamificationConfigState } from '../../context/EduContext';
 import { useUploads } from '../../context/UploadContext';
 import {
@@ -1268,7 +1269,7 @@ export const AdminConsolePage: React.FC = () => {
           ) : (
             <div className="space-y-2.5">
               <p className="text-xs text-slate-600 dark:text-[#A8B7CA] leading-relaxed">
-                Signed in as <strong>{authSession.email}</strong> (Student sync). Use the Administrator Passcode above for instant access, or grant the <code className="font-mono">admin: true</code> custom claim via <code className="font-mono">scripts/set-admin-claim.ts</code> for passwordless Google admin sign-in:
+                Signed in as <strong>{authSession.email}</strong> (Student sync). Use the Administrator Passcode above for instant access, or add your email to <code className="font-mono">ADMIN_EMAILS</code> (and the rules allow-list) for passwordless Google admin sign-in:
               </p>
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-[11px] text-slate-800 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#28C7F7] select-all break-all">
                 {authSession.userId}
@@ -1429,6 +1430,7 @@ export const AdminConsolePage: React.FC = () => {
 
       {activeTab === 'overview' && (
         <div className="space-y-6">
+          <AdminSystemStatusCard />
           {/* Student Activity Analytics */}
           {overview?.studentActivity && (
             <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A]">
