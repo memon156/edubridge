@@ -61,6 +61,7 @@ import type {
   TextbookRecord,
 } from '../../types/edu';
 import { formatFileSizeMb, isValidPdfSelection } from '../../utils/uploadTextbookPdf';
+import { isYouTubeUrl } from '../../utils/youtube';
 
 interface AdminOverview {
   totalUsers: number;
@@ -1133,35 +1134,111 @@ export const AdminConsolePage: React.FC = () => {
 
   if (!isAdminUser) {
     const isFirstTimeSetup = adminStatusInfo ? !adminStatusInfo.configured : false;
+    const bootstrapBlocked = Boolean(
+      isFirstTimeSetup && adminStatusInfo && adminStatusInfo.bootstrapAllowed === false
+    );
     return (
       <div className="mx-auto max-w-xl space-y-5">
+        {/* Google Admin Sign-In (Primary for Starter-tier / ADMIN_EMAILS setup) */}
+        <div className="rounded-2xl border border-slate-200 bg-surface p-6 dark:border-navy-soft dark:bg-navy space-y-3 shadow-sm">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal/15 text-teal dark:text-saffron">
+              <Shield className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-display text-lg font-bold text-navy dark:text-white">
+                {authSession ? 'Signed In with Google Account' : 'Sign In as Admin with Google'}
+              </h2>
+              <p className="text-xs text-muted dark:text-[#9FB2C2]">
+                {authSession
+                  ? 'Your account does not currently have admin access.'
+                  : 'Recommended for Starter-tier Firebase projects using ADMIN_EMAILS.'}
+              </p>
+            </div>
+          </div>
+
+          {!authSession ? (
+            <>
+              <p className="text-xs text-muted dark:text-[#9FB2C2] leading-relaxed">
+                Sign in with a <strong>verified Google email</strong> that is added to your server&apos;s{' '}
+                <code className="font-mono">ADMIN_EMAILS</code> environment variable and the{' '}
+                <code className="font-mono">adminEmails()</code> list in <code className="font-mono">firestore.rules</code>.
+              </p>
+              {error && (
+                <div role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+                  {error}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleGoogleAdminSignIn}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-saffron px-4 py-2.5 text-xs font-bold text-navy hover:bg-saffron-hover transition-colors"
+              >
+                <LogIn className="h-4 w-4" />
+                <span>Sign in with Google</span>
+              </button>
+            </>
+          ) : (
+            <div className="space-y-2.5">
+              <p className="text-xs text-muted dark:text-[#9FB2C2] leading-relaxed">
+                Signed in as <strong className="text-navy dark:text-white">{authSession.email}</strong> (Student account). Add this email to{' '}
+                <code className="font-mono">ADMIN_EMAILS</code> in your hosting environment variables and to{' '}
+                <code className="font-mono">adminEmails()</code> in Firebase Console → Firestore Rules, then click recheck below.
+              </p>
+              <div className="rounded-xl border border-slate-200 bg-canvas px-3 py-2 font-mono text-[11px] text-navy dark:border-navy-soft dark:bg-navy-deep dark:text-saffron select-all break-all">
+                {authSession.email}
+              </div>
+              <button
+                type="button"
+                onClick={() => syncFromCloud()}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-navy hover:bg-canvas dark:border-navy-soft dark:text-white dark:hover:bg-navy-soft"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Recheck Admin Access</span>
+              </button>
+            </div>
+          )}
+        </div>
+
         {/* Administrator Passcode Unlock / Setup */}
         <form
           onSubmit={handlePasscodeSubmit}
-          className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-[#1E3554] dark:bg-[#12243A] space-y-4 shadow-sm"
+          className="rounded-2xl border border-slate-200 bg-surface p-6 dark:border-navy-soft dark:bg-navy space-y-4 shadow-sm"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#28C7F7]/15 text-[#28C7F7]">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy/10 text-teal dark:bg-navy-deep dark:text-saffron">
                 <KeyRound className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                  {isFirstTimeSetup ? 'Set Up Administrator Passcode' : 'Administrator Console Access'}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-[#A8B7CA]">
+                <h3 className="font-display text-base font-bold text-navy dark:text-white">
+                  {isFirstTimeSetup ? 'Alternative: Set Up Administrator Passcode' : 'Administrator Passcode'}
+                </h3>
+                <p className="text-xs text-muted dark:text-[#9FB2C2]">
                   {isFirstTimeSetup
-                    ? 'Claim first-time Admin access to unlock the Admin Console and PDF Uploads for Textbooks, Notes & Past Papers.'
+                    ? 'Claim first-time local Admin passcode access if ADMIN_SETUP_TOKEN is configured on the server.'
                     : 'Enter your Administrator Passcode to unlock PDF Uploads, curriculum management, and moderation.'}
                 </p>
               </div>
             </div>
           </div>
 
+          {bootstrapBlocked && (
+            <div
+              role="status"
+              className="rounded-xl border border-saffron/60 bg-saffron/15 px-3.5 py-3 text-xs text-navy dark:border-saffron/40 dark:bg-saffron/10 dark:text-[#F1F6F7] space-y-1"
+            >
+              <p className="font-bold">Passcode setup is disabled on this deployed server.</p>
+              <p className="leading-relaxed">
+                Neither <code className="font-mono">ADMIN_SETUP_TOKEN</code> nor <code className="font-mono">ADMIN_PASSCODE</code> is set in the server environment. Use <strong>Sign in with Google</strong> above with your <code className="font-mono">ADMIN_EMAILS</code> address, or add <code className="font-mono">ADMIN_PASSCODE</code> (or <code className="font-mono">ADMIN_SETUP_TOKEN</code>) in your hosting Environment Variables and redeploy.
+              </p>
+            </div>
+          )}
+
           <div className="space-y-3">
             {isFirstTimeSetup && adminStatusInfo?.requiresSetupTokenInProd && (
               <label className="block space-y-1">
-                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <span className="text-xs font-semibold text-navy dark:text-slate-200">
                   One-Time Setup Token (<code className="font-mono">ADMIN_SETUP_TOKEN</code>)
                 </span>
                 <input
@@ -1170,13 +1247,14 @@ export const AdminConsolePage: React.FC = () => {
                   onChange={(e) => setSetupTokenInput(e.target.value)}
                   placeholder="Enter one-time ADMIN_SETUP_TOKEN from server env"
                   required
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#28C7F7] focus:outline-none dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#F8FAFC]"
+                  disabled={bootstrapBlocked}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 bg-canvas px-3.5 py-2.5 text-sm text-navy focus:border-teal focus:outline-none disabled:opacity-50 dark:border-navy-soft dark:bg-navy-deep dark:text-white"
                 />
               </label>
             )}
 
             <label className="block space-y-1">
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <span className="text-xs font-semibold text-navy dark:text-slate-200">
                 {isFirstTimeSetup ? 'New Administrator Passcode (min 8 characters)' : 'Administrator Passcode'}
               </span>
               <div className="relative">
@@ -1187,12 +1265,13 @@ export const AdminConsolePage: React.FC = () => {
                   placeholder={isFirstTimeSetup ? 'Create a strong admin passcode' : 'Enter admin passcode'}
                   required
                   minLength={isFirstTimeSetup ? 8 : 1}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 pe-10 text-sm text-slate-900 focus:border-[#28C7F7] focus:outline-none dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#F8FAFC]"
+                  disabled={bootstrapBlocked}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 bg-canvas px-3.5 py-2.5 pe-11 text-sm text-navy focus:border-teal focus:outline-none disabled:opacity-50 dark:border-navy-soft dark:bg-navy-deep dark:text-white"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPasscode((v) => !v)}
-                  className="absolute end-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  className="absolute end-1.5 top-1/2 -translate-y-1/2 inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-muted hover:text-navy dark:text-[#9FB2C2] dark:hover:text-white"
                   aria-label={showPasscode ? 'Hide passcode' : 'Show passcode'}
                 >
                   {showPasscode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -1202,7 +1281,7 @@ export const AdminConsolePage: React.FC = () => {
 
             {isFirstTimeSetup && (
               <label className="block space-y-1">
-                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <span className="text-xs font-semibold text-navy dark:text-slate-200">
                   Confirm Administrator Passcode
                 </span>
                 <input
@@ -1212,22 +1291,23 @@ export const AdminConsolePage: React.FC = () => {
                   placeholder="Re-enter administrator passcode"
                   required
                   minLength={8}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#28C7F7] focus:outline-none dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#F8FAFC]"
+                  disabled={bootstrapBlocked}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 bg-canvas px-3.5 py-2.5 text-sm text-navy focus:border-teal focus:outline-none disabled:opacity-50 dark:border-navy-soft dark:bg-navy-deep dark:text-white"
                 />
               </label>
             )}
           </div>
 
           {passcodeErr && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-300">
+            <div role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-medium text-danger">
               {passcodeErr}
             </div>
           )}
 
           <button
             type="submit"
-            disabled={passcodeBusy}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#28C7F7] py-2.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8] disabled:opacity-60 transition-colors"
+            disabled={passcodeBusy || bootstrapBlocked}
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-teal py-2.5 text-xs font-bold text-white hover:bg-teal-hover disabled:opacity-50 transition-colors"
           >
             <Shield className="h-4 w-4" />
             <span>
@@ -1239,52 +1319,6 @@ export const AdminConsolePage: React.FC = () => {
             </span>
           </button>
         </form>
-
-        {/* Secondary Google / Firestore Cloud Admin Option */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-[#1E3554] dark:bg-[#12243A] space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Shield className="h-4 w-4 text-slate-500 dark:text-[#28C7F7]" />
-              <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                {authSession ? 'Signed In with Google Account' : 'Optional: Google Admin Sign-In'}
-              </h3>
-            </div>
-          </div>
-
-          {!authSession ? (
-            <>
-              <p className="text-xs text-slate-600 dark:text-[#A8B7CA] leading-relaxed">
-                If your Google UID is registered in the Firestore <code className="font-mono">admins</code> collection, you can sign in directly with Google.
-              </p>
-              {error && <p className="text-xs text-rose-500">{error}</p>}
-              <button
-                type="button"
-                onClick={handleGoogleAdminSignIn}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-[#1E3554] py-2 text-xs font-bold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#0D1B2D]"
-              >
-                <LogIn className="h-4 w-4" />
-                <span>Sign in with Google</span>
-              </button>
-            </>
-          ) : (
-            <div className="space-y-2.5">
-              <p className="text-xs text-slate-600 dark:text-[#A8B7CA] leading-relaxed">
-                Signed in as <strong>{authSession.email}</strong> (Student sync). Use the Administrator Passcode above for instant access, or add your email to <code className="font-mono">ADMIN_EMAILS</code> (and the rules allow-list) for passwordless Google admin sign-in:
-              </p>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-[11px] text-slate-800 dark:border-[#1E3554] dark:bg-[#0D1B2D] dark:text-[#28C7F7] select-all break-all">
-                {authSession.userId}
-              </div>
-              <button
-                type="button"
-                onClick={() => syncFromCloud()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-[#1E3554] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#0D1B2D]"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>Recheck Firestore Admin Access</span>
-              </button>
-            </div>
-          )}
-        </div>
       </div>
     );
   }
@@ -2853,14 +2887,14 @@ export const AdminConsolePage: React.FC = () => {
             />
             <input
               type="url"
-              placeholder="Optional reference URL (https://...)"
+              placeholder="YouTube lecture or reference URL (https://...)"
               value={resUrl}
               onChange={(e) => setResUrl(e.target.value)}
               className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-[#1E3554] dark:bg-[#0D1B2D]"
             />
             <button
               type="submit"
-              className="rounded-lg bg-[#28C7F7] px-4 py-2 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+              className="rounded-lg bg-saffron px-4 py-2 text-xs font-bold text-navy hover:bg-saffron-hover"
             >
               Add Chapter Resource
             </button>
@@ -2868,8 +2902,13 @@ export const AdminConsolePage: React.FC = () => {
             <div className="space-y-2 pt-2">
               {(overview?.chapterResources || []).map((r) => (
                 <div key={r.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 dark:border-[#1E3554] p-2.5 text-xs">
-                  <span className="truncate font-semibold">{r.title}</span>
-                  <button type="button" onClick={() => handleDeleteChapterResource(r.id)} className="text-rose-500">
+                  <span className="truncate font-semibold flex items-center gap-2 min-w-0">
+                    <span className="truncate">{r.title}</span>
+                    {isYouTubeUrl(r.url) && (
+                      <span className="shrink-0 text-[10px] font-bold text-danger">YouTube</span>
+                    )}
+                  </span>
+                  <button type="button" onClick={() => handleDeleteChapterResource(r.id)} className="text-rose-500 shrink-0">
                     Delete
                   </button>
                 </div>

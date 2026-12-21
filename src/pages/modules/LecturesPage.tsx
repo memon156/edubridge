@@ -7,13 +7,19 @@ import {
   ExternalLink,
   Link2,
   PlayCircle,
+  Plus,
   Save,
+  Search,
+  Trash2,
+  Youtube,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { QuestionVerificationBadge } from '../../components/QuestionVerificationBadge';
+import { YouTubeLecturePlayer } from '../../components/YouTubeLecturePlayer';
 import { useEdu } from '../../context/EduContext';
 import { CURATED_STUDY_NOTES } from '../../data/studyNotes';
-import type { ClassLevel, SubjectId } from '../../types/edu';
+import { adminDeleteCuratedDoc, adminUpsertCuratedDoc } from '../../lib/firestoreStore';
+import type { ClassLevel, ContentStatus, SubjectId } from '../../types/edu';
 import {
   computeChapterLectureProgress,
   loadLectureProgress,
@@ -21,6 +27,7 @@ import {
   setLastVisitedLecture,
   toggleLectureTopicCompleted,
 } from '../../utils/lectureProgress';
+import { getYouTubeSearchUrl, isYouTubeUrl, parseYouTubeLecture } from '../../utils/youtube';
 
 interface DerivedTopic {
   id: string;
@@ -38,10 +45,13 @@ export const LecturesPage: React.FC = () => {
     allSolvedQa,
     allMcqs,
     adminNotes,
+    chapterResources,
+    refreshDynamicContent,
   } = useEdu();
   const [searchParams, setSearchParams] = useSearchParams();
   const userId = authSession?.userId || 'guest';
   const isAdmin = authSession?.role === 'admin';
+  const hasFirestoreAdmin = Boolean(authSession?.isFirebaseAdmin);
 
   const [progress, setProgress] = useState(() => loadLectureProgress(userId));
   useEffect(() => {
@@ -181,6 +191,13 @@ export const LecturesPage: React.FC = () => {
   const [selectedMcqChoice, setSelectedMcqChoice] = useState<Record<string, number>>({});
   const [videoDraft, setVideoDraft] = useState('');
   const [videoMsg, setVideoMsg] = useState('');
+  const [selectedLectureId, setSelectedLectureId] = useState<string>('');
+  const [ytTitle, setYtTitle] = useState('');
+  const [ytUrl, setYtUrl] = useState('');
+  const [ytDesc, setYtDesc] = useState('');
+  const [ytSaving, setYtSaving] = useState(false);
+  const [ytMsg, setYtMsg] = useState('');
+  const [ytErr, setYtErr] = useState('');
 
   useEffect(() => {
     if (activeTopic) {
@@ -189,6 +206,28 @@ export const LecturesPage: React.FC = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTopic?.id]);
+
+  // Shared YouTube lectures published to this chapter via chapterResources
+  const chapterYouTubeLectures = useMemo(() => {
+    if (!activeChapter) return [];
+    return chapterResources.filter(
+      (r) => r.chapterId === activeChapter.id && r.url && isYouTubeUrl(r.url)
+    );
+  }, [activeChapter, chapterResources]);
+
+  const activeYouTubeLecture = useMemo(
+    () =>
+      chapterYouTubeLectures.find((l) => l.id === selectedLectureId) ||
+      chapterYouTubeLectures[0] ||
+      null,
+    [chapterYouTubeLectures, selectedLectureId]
+  );
+
+  useEffect(() => {
+    setSelectedLectureId('');
+    setYtErr('');
+    setYtMsg('');
+  }, [activeChapter?.id]);
 
   const chapterProgress = useMemo(
     () =>
@@ -212,7 +251,12 @@ export const LecturesPage: React.FC = () => {
   }, [allChapters, selectedClass, progress.completedTopicIds]);
 
   const currentVideoUrl = activeTopic ? progress.videoUrls[activeTopic.id] : '';
+  const currentTopicIsYouTube = Boolean(currentVideoUrl && isYouTubeUrl(currentVideoUrl));
   const isTopicCompleted = activeTopic ? progress.completedTopicIds.includes(activeTopic.id) : false;
+
+  const youtubeSearchQuery = activeChapter && activeTopic
+    ? `Sindh Board Class ${selectedClass} ${selectedSubject} ${activeChapter.title} ${activeTopic.title}`
+    : `Sindh Board Class ${selectedClass} ${selectedSubject}`;
 
   function handleSaveVideoUrl(e: React.FormEvent) {
     e.preventDefault();
@@ -223,8 +267,92 @@ export const LecturesPage: React.FC = () => {
       return;
     }
     setProgress(res.state);
-    setVideoMsg(videoDraft.trim() ? 'Official lecture link saved.' : 'Lecture link cleared.');
+    setVideoMsg(videoDraft.trim() ? 'Lecture link saved on this device.' : 'Lecture link cleared.');
     window.setTimeout(() => setVideoMsg(''), 2500);
+  }
+
+  async function adminResourceRequest(
+    url: string,
+    method: 'POST' | 'DELETE',
+    body?: unknown
+  ): Promise<boolean> {
+    const res = await fetch(url, {
+      method,
+      credentials: 'include',
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(authSession?.token ? { Authorization: `Bearer ${authSession.token}` } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    if (!res.ok) return false;
+    return true;
+  }
+
+  async function handleAddYouTubeLecture(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isAdmin || !activeChapter) return;
+    setYtErr('');
+    setYtMsg('');
+    const cleanTitle = ytTitle.trim();
+    if (!cleanTitle) {
+      setYtErr('Please enter a short lecture title.');
+      return;
+    }
+    const parsed = parseYouTubeLecture(ytUrl);
+    if (!parsed) {
+      setYtErr('Please paste a valid YouTube video URL (youtube.com/watch?v=... or youtu.be/...).');
+      return;
+    }
+    setYtSaving(true);
+    try {
+      const id = `yt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const payload = {
+        chapterId: activeChapter.id,
+        title: cleanTitle,
+        description: ytDesc.trim(),
+        url: parsed.watchUrl,
+        contentStatus: 'published' as ContentStatus,
+      };
+      const [apiOk] = await Promise.all([
+        adminResourceRequest('/api/admin/chapter-resources', 'POST', payload).catch(() => false),
+        hasFirestoreAdmin ? adminUpsertCuratedDoc('chapterResources', id, payload) : Promise.resolve(),
+      ]);
+      if (!apiOk && !hasFirestoreAdmin) {
+        setYtErr('Could not publish lecture. Make sure you are signed in as admin.');
+        return;
+      }
+      await refreshDynamicContent();
+      setYtTitle('');
+      setYtUrl('');
+      setYtDesc('');
+      setYtMsg('YouTube lecture published for students.');
+      window.setTimeout(() => setYtMsg(''), 3000);
+    } catch (err: unknown) {
+      setYtErr(err instanceof Error ? err.message : 'Could not publish YouTube lecture.');
+    } finally {
+      setYtSaving(false);
+    }
+  }
+
+  async function handleDeleteYouTubeLecture(id: string) {
+    if (!isAdmin) return;
+    try {
+      const [apiOk] = await Promise.all([
+        adminResourceRequest(`/api/admin/chapter-resources/${encodeURIComponent(id)}`, 'DELETE').catch(() => false),
+        hasFirestoreAdmin ? adminDeleteCuratedDoc('chapterResources', id) : Promise.resolve(),
+      ]);
+      if (!apiOk && !hasFirestoreAdmin) {
+        setYtErr('Could not remove lecture. Make sure you are signed in as admin.');
+        return;
+      }
+      await refreshDynamicContent();
+      setSelectedLectureId('');
+      setYtMsg('YouTube lecture removed.');
+      window.setTimeout(() => setYtMsg(''), 2500);
+    } catch (err: unknown) {
+      setYtErr(err instanceof Error ? err.message : 'Could not remove lecture.');
+    }
   }
 
   return (
@@ -417,53 +545,184 @@ export const LecturesPage: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Lecture / Video Slot */}
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-[#1E3554] dark:bg-[#0D1B2D] space-y-3">
+                {/* Online YouTube Lecture Player & Playlist */}
+                <div className="rounded-xl border border-slate-200 bg-canvas p-4 dark:border-navy-soft dark:bg-navy-deep space-y-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
-                      <PlayCircle className="h-4 w-4 text-[#28C7F7]" />
-                      <span>{t('lectureVideoSlot')}</span>
+                    <p className="text-xs font-bold text-navy dark:text-white flex items-center gap-1.5">
+                      <Youtube className="h-4 w-4 text-danger" />
+                      <span>Online YouTube Lectures</span>
                     </p>
-                    {currentVideoUrl && (
+                    <a
+                      href={getYouTubeSearchUrl(youtubeSearchQuery)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-surface px-3 py-1.5 text-xs font-semibold text-navy hover:border-teal hover:text-teal dark:border-navy-soft dark:bg-navy dark:text-white dark:hover:border-saffron dark:hover:text-saffron whitespace-nowrap"
+                    >
+                      <Search className="h-3.5 w-3.5" />
+                      <span>Search YouTube</span>
+                    </a>
+                  </div>
+
+                  {/* Embedded Player: Topic-specific YouTube link OR selected shared chapter YouTube lecture */}
+                  {currentTopicIsYouTube ? (
+                    <YouTubeLecturePlayer
+                      url={currentVideoUrl}
+                      title={`${activeTopic.title} (Topic video)`}
+                    />
+                  ) : activeYouTubeLecture && activeYouTubeLecture.url ? (
+                    <YouTubeLecturePlayer
+                      url={activeYouTubeLecture.url}
+                      title={activeYouTubeLecture.title}
+                      description={activeYouTubeLecture.description}
+                    />
+                  ) : currentVideoUrl ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-surface p-3 dark:border-navy-soft dark:bg-navy">
+                      <p className="text-xs font-medium text-navy dark:text-white">
+                        External lecture link attached to this topic.
+                      </p>
                       <a
                         href={currentVideoUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-[#28C7F7] px-3 py-1.5 text-xs font-bold text-[#07111F] hover:bg-[#38BDF8]"
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-saffron px-3.5 py-1.5 text-xs font-bold text-navy hover:bg-saffron-hover"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                         <span>Open Lecture</span>
                       </a>
-                    )}
-                  </div>
-
-                  {!currentVideoUrl && (
-                    <p className="text-xs text-slate-600 dark:text-[#A8B7CA]">
-                      {t('lectureVideoPlaceholder')}
-                    </p>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-slate-300 bg-surface p-4 text-center dark:border-navy-soft dark:bg-navy space-y-2">
+                      <p className="text-xs font-medium text-navy dark:text-white">
+                        No YouTube lecture has been added for this chapter yet.
+                      </p>
+                      <p className="text-[11px] text-muted dark:text-[#9FB2C2]">
+                        {isAdmin
+                          ? 'Paste a YouTube lecture link below to publish it for all students.'
+                          : 'Use "Search YouTube" above to find lectures for this topic.'}
+                      </p>
+                    </div>
                   )}
 
+                  {/* Chapter YouTube Playlist Selector */}
+                  {chapterYouTubeLectures.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      <p className="text-[11px] font-semibold text-muted dark:text-[#9FB2C2]">
+                        Chapter lectures ({chapterYouTubeLectures.length})
+                      </p>
+                      <div className="space-y-1.5">
+                        {chapterYouTubeLectures.map((lec) => {
+                          const isSelected = activeYouTubeLecture?.id === lec.id && !currentTopicIsYouTube;
+                          return (
+                            <div
+                              key={lec.id}
+                              className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 transition-colors ${
+                                isSelected
+                                  ? 'border-teal bg-teal/10 dark:border-saffron dark:bg-saffron/10'
+                                  : 'border-slate-200 bg-surface dark:border-navy-soft dark:bg-navy'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setSelectedLectureId(lec.id)}
+                                className="flex min-h-[40px] flex-1 items-center gap-2 text-start text-xs font-semibold text-navy dark:text-white min-w-0"
+                              >
+                                <PlayCircle className="h-4 w-4 shrink-0 text-teal dark:text-saffron" />
+                                <span className="truncate">{lec.title}</span>
+                              </button>
+                              {isAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteYouTubeLecture(lec.id)}
+                                  aria-label={`Remove ${lec.title}`}
+                                  className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg text-danger hover:bg-danger/10"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Admin: Publish a YouTube Lecture to this chapter */}
                   {isAdmin && (
-                    <form onSubmit={handleSaveVideoUrl} className="flex flex-wrap items-center gap-2 pt-1">
-                      <div className="relative flex-1 min-w-[200px]">
-                        <Link2 className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                    <form
+                      onSubmit={handleAddYouTubeLecture}
+                      className="rounded-xl border border-teal/30 bg-surface p-3.5 dark:border-navy-soft dark:bg-navy space-y-2.5"
+                    >
+                      <p className="text-xs font-bold text-navy dark:text-white flex items-center gap-1.5">
+                        <Plus className="h-3.5 w-3.5 text-teal dark:text-saffron" />
+                        <span>Add YouTube lecture to Chapter {activeChapter.number}</span>
+                      </p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          required
+                          value={ytTitle}
+                          onChange={(e) => setYtTitle(e.target.value)}
+                          placeholder="Lecture title (e.g. Introduction to Cells)"
+                          className="w-full min-h-[44px] sm:min-h-[40px] rounded-lg border border-slate-200 bg-canvas px-3 py-1.5 text-xs text-navy dark:border-navy-soft dark:bg-navy-deep dark:text-white focus:border-teal focus:outline-none"
+                        />
                         <input
                           type="url"
-                          value={videoDraft}
-                          onChange={(e) => setVideoDraft(e.target.value)}
-                          placeholder="Attach verified https:// lecture URL (admin)"
-                          className="w-full min-h-[40px] rounded-lg border border-slate-200 bg-white ps-8 pe-3 py-1.5 text-xs dark:border-[#1E3554] dark:bg-[#12243A]"
+                          required
+                          value={ytUrl}
+                          onChange={(e) => setYtUrl(e.target.value)}
+                          placeholder="https://www.youtube.com/watch?v=... or youtu.be/..."
+                          className="w-full min-h-[44px] sm:min-h-[40px] rounded-lg border border-slate-200 bg-canvas px-3 py-1.5 text-xs text-navy dark:border-navy-soft dark:bg-navy-deep dark:text-white focus:border-teal focus:outline-none"
                         />
                       </div>
-                      <button
-                        type="submit"
-                        className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-[#28C7F7] px-3 py-1.5 text-xs font-semibold text-sky-700 dark:text-[#28C7F7] hover:bg-sky-500/10"
-                      >
-                        <Save className="h-3.5 w-3.5" />
-                        <span>Save Link</span>
-                      </button>
-                      {videoMsg && <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">{videoMsg}</span>}
+                      <input
+                        type="text"
+                        value={ytDesc}
+                        onChange={(e) => setYtDesc(e.target.value)}
+                        placeholder="Optional teacher/channel note (e.g. Urdu explanation, 15 mins)"
+                        className="w-full min-h-[40px] rounded-lg border border-slate-200 bg-canvas px-3 py-1.5 text-xs text-navy dark:border-navy-soft dark:bg-navy-deep dark:text-white focus:border-teal focus:outline-none"
+                      />
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <button
+                          type="submit"
+                          disabled={ytSaving}
+                          className="inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 rounded-lg bg-saffron px-4 py-1.5 text-xs font-bold text-navy hover:bg-saffron-hover disabled:opacity-60"
+                        >
+                          <Save className="h-3.5 w-3.5" />
+                          <span>{ytSaving ? 'Publishing...' : 'Publish YouTube Lecture'}</span>
+                        </button>
+                        {ytErr && <span className="text-[11px] font-semibold text-danger">{ytErr}</span>}
+                        {ytMsg && <span className="text-[11px] font-semibold text-success">{ytMsg}</span>}
+                      </div>
                     </form>
+                  )}
+
+                  {/* Existing per-topic local URL option (for quick device testing) */}
+                  {isAdmin && (
+                    <details className="text-xs">
+                      <summary className="cursor-pointer font-semibold text-muted hover:text-navy dark:text-[#9FB2C2] dark:hover:text-white py-1">
+                        Topic-specific video link (saved on this device)
+                      </summary>
+                      <form onSubmit={handleSaveVideoUrl} className="flex flex-wrap items-center gap-2 pt-2">
+                        <div className="relative flex-1 min-w-[200px]">
+                          <Link2 className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted" />
+                          <input
+                            type="url"
+                            value={videoDraft}
+                            onChange={(e) => setVideoDraft(e.target.value)}
+                            placeholder="Attach https:// lecture or YouTube URL"
+                            className="w-full min-h-[40px] rounded-lg border border-slate-200 bg-surface ps-8 pe-3 py-1.5 text-xs text-navy dark:border-navy-soft dark:bg-navy dark:text-white"
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-teal px-3 py-1.5 text-xs font-semibold text-teal hover:bg-teal/10 dark:border-saffron dark:text-saffron"
+                        >
+                          <Save className="h-3.5 w-3.5" />
+                          <span>Save Link</span>
+                        </button>
+                        {videoMsg && <span className="text-[11px] font-semibold text-success">{videoMsg}</span>}
+                      </form>
+                    </details>
                   )}
                 </div>
               </div>
